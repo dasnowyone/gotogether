@@ -9,9 +9,15 @@
     "lint": "next lint"
   },
   "dependencies": {
+    "@supabase/auth-helpers-nextjs": "^0.15.0",
+    "@supabase/supabase-js": "^2.99.1",
+    "clsx": "^2.1.1",
+    "firebase": "^12.10.0",
+    "lucide-react": "^0.577.0",
     "next": "^14.2.35",
     "react": "^18.3.1",
-    "react-dom": "^18.3.1"
+    "react-dom": "^18.3.1",
+    "resend": "^6.9.3"
   },
   "devDependencies": {
     "@types/node": "^20.19.37",
