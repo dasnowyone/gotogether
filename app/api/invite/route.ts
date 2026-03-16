@@ -1,5 +1,5 @@
-import { Resend } from 'resend'
 import { NextRequest, NextResponse } from 'next/server'
+import { Resend } from 'resend'
 
 const resend = new Resend(process.env.RESEND_API_KEY)
 
@@ -8,36 +8,30 @@ export async function POST(req: NextRequest) {
 
   try {
     await resend.emails.send({
-      from: 'GoTogether <invites@yourdomain.com>',
+      from: 'GoTogether <noreply@yourdomain.com>',
       to,
       subject: `${inviterName} invited you to ${tripName}`,
       html: `
-        <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px;">
-          <h1 style="font-size: 28px; margin-bottom: 4px;">Go<em style="color: #1a9e7a;">Together</em></h1>
-          <p style="color: #666; font-size: 13px; margin-bottom: 32px;">Plan trips together, effortlessly.</p>
-          
-          <p style="font-size: 16px; color: #1a1a1a; margin-bottom: 8px;">
-            <strong>${inviterName}</strong> invited you to join a trip.
-          </p>
-          
-          <div style="background: #eef8f5; border-radius: 16px; padding: 20px 24px; margin: 24px 0;">
-            <div style="font-size: 18px; font-weight: 600; color: #0e2e28;">${tripName}</div>
-            <div style="font-size: 13px; color: #4a7a6a; margin-top: 4px;">${destination}</div>
+        <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:32px;">
+          <div style="font-size:28px;font-weight:600;margin-bottom:8px;">
+            Go<em style="color:#1a9e7a">Together</em>
           </div>
-
-          <a href="${joinUrl}" style="display: block; background: #1a9e7a; color: white; text-align: center; padding: 16px; border-radius: 12px; text-decoration: none; font-weight: 600; font-size: 14px; margin: 24px 0;">
+          <h2 style="font-size:20px;margin-bottom:12px;">You're invited!</h2>
+          <p style="color:#444;line-height:1.6;">
+            <strong>${inviterName}</strong> invited you to join <strong>${tripName}</strong> to <strong>${destination}</strong>.
+          </p>
+          <a href="${joinUrl}" style="display:inline-block;margin-top:20px;padding:14px 28px;background:#1a9e7a;color:#fff;border-radius:12px;text-decoration:none;font-weight:600;font-size:14px;">
             Join the Trip
           </a>
-
-          <p style="font-size: 12px; color: #999; text-align: center; margin-top: 32px;">
-            If you don't have GoTogether yet, you'll be prompted to create an account when you tap the link above.
+          <p style="margin-top:24px;font-size:12px;color:#999;">
+            If you don't have the GoTogether app yet, you'll be prompted to create a free account when you tap the link.
           </p>
         </div>
       `,
     })
     return NextResponse.json({ success: true })
   } catch (err) {
-    console.error('Invite email error:', err)
+    console.error('Resend error:', err)
     return NextResponse.json({ error: 'Failed to send invite' }, { status: 500 })
   }
 }
