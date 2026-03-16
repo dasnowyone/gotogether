@@ -13,34 +13,36 @@ export async function POST(req: Request) {
       subject: `${inviterName} invited you to ${tripName}`,
       html: `
         <div style="font-family: sans-serif; max-width: 480px; margin: 0 auto; padding: 32px 24px;">
-          <h1 style="font-size: 28px; margin-bottom: 4px;">Go<em style="color:#1a9e7a;">Together</em></h1>
-          <p style="color: #666; font-size: 13px; margin-bottom: 32px;">Group travel, without the chaos.</p>
-
-          <h2 style="font-size: 20px; font-weight: 600; margin-bottom: 8px;">
-            ${inviterName} invited you to join a trip
-          </h2>
-          <p style="font-size: 15px; color: #444; margin-bottom: 4px;">
-            <strong>${tripName}</strong> · ${destination}
+          <h1 style="font-size: 28px; margin-bottom: 8px;">
+            Go<em style="color: #1a9e7a;">Together</em>
+          </h1>
+          <p style="font-size: 16px; color: #333; margin-bottom: 24px;">
+            <strong>${inviterName}</strong> invited you to join their trip to 
+            <strong>${destination}</strong>.
           </p>
-          <p style="font-size: 13px; color: #888; margin-bottom: 32px;">
-            Plan together, vote on ideas, split costs, and get personalized picks for your crew.
-          </p>
-
-          <a href="${joinUrl}"
-            style="display:inline-block; background:#1a9e7a; color:#fff; padding:14px 32px;
-            border-radius:10px; text-decoration:none; font-weight:600; font-size:14px;">
-            Join the Trip
+          <a href="${joinUrl}" style="
+            display: inline-block;
+            background: #1a9e7a;
+            color: white;
+            padding: 14px 28px;
+            border-radius: 10px;
+            text-decoration: none;
+            font-weight: 600;
+            font-size: 15px;
+            margin-bottom: 24px;
+          ">
+            Join ${tripName}
           </a>
-
-          <p style="font-size: 11px; color: #aaa; margin-top: 32px;">
-            If you weren't expecting this, you can ignore this email.
+          <p style="font-size: 12px; color: #999;">
+            If you don't have GoTogether yet, this link will take you to download the app first.
+            Your invite will be waiting when you sign in.
           </p>
         </div>
       `,
     })
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ success: true })
   } catch (err) {
     console.error('Resend error:', err)
-    return NextResponse.json({ ok: false }, { status: 500 })
+    return NextResponse.json({ error: 'Failed to send invite' }, { status: 500 })
   }
 }
