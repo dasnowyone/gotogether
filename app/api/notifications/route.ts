@@ -1,45 +1,25 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
 
 export async function POST(req: NextRequest) {
-  const { tripId, title, body, tokens } = await req.json()
+  const { token, title, body } = await req.json()
 
   try {
-    // Send via Firebase Cloud Messaging
-    const fcmRes = await fetch('https://fcm.googleapis.com/v1/projects/' + process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID + '/messages:send', {
+    const response = await fetch('https://fcm.googleapis.com/fcm/send', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'Authorization': 'Bearer ' + process.env.FIREBASE_SERVER_KEY,
+        'Authorization': `key=${process.env.FIREBASE_SERVER_KEY}`,
       },
       body: JSON.stringify({
-        message: {
-          notification: { title, body },
-          tokens,
-        }
-      })
+        to: token,
+        notification: { title, body },
+        data: { click_action: 'FLUTTER_NOTIFICATION_CLICK' },
+      }),
     })
-
-    if (!fcmRes.ok) throw new Error('FCM send failed')
-
-    // Also store in Supabase notifications table
-    await supabase.from('notifications').insert(
-      tokens.map((token: string) => ({
-        trip_id: tripId,
-        title,
-        body,
-        type: 'reminder',
-      }))
-    )
-
-    return NextResponse.json({ success: true })
+    const data = await response.json()
+    return NextResponse.json({ success: true, data })
   } catch (err) {
-    console.error('Notification error:', err)
+    console.error('FCM error:', err)
     return NextResponse.json({ error: 'Failed to send notification' }, { status: 500 })
   }
 }
