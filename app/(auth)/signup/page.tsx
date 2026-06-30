@@ -16,11 +16,9 @@ export default function SignupPage() {
     const { data, error } = await supabase.auth.signUp({ email, password })
     if (error) { setError(error.message); setLoading(false); return }
     if (data.user) {
-      await supabase.from('profiles').insert({
-        id: data.user.id,
-        name,
-        email,
-      })
+      // Profile row is auto-created by a DB trigger on signup.
+      // Here we just add the name the user typed in the form.
+      await supabase.from('profiles').update({ name }).eq('id', data.user.id)
     }
     router.push('/trips')
   }

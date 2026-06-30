@@ -131,11 +131,14 @@ alter table reminder_settings enable row level security;
 create policy "Users can read own profile" on profiles for select using (auth.uid() = id);
 create policy "Users can update own profile" on profiles for update using (auth.uid() = id);
 create policy "Users can insert own profile" on profiles for insert with check (auth.uid() = id);
+create policy "Trip members can read shared profiles" on profiles for select using (
+  exists (select 1 from trip_members me join trip_members them on them.trip_id = me.trip_id where me.user_id = auth.uid() and them.user_id = profiles.id)
+);
 
 create policy "Trip members can read trips" on trips for select using (
   exists (select 1 from trip_members where trip_id = trips.id and user_id = auth.uid())
 );
-create policy "Users can create trips" on trips for insert with check (auth.created_by = auth.uid());
+create policy "Users can create trips" on trips for insert with check (created_by = auth.uid());
 create policy "Trip creator can update trips" on trips for update using (created_by = auth.uid());
 create policy "Trip creator can delete trips" on trips for delete using (created_by = auth.uid());
 
@@ -143,11 +146,23 @@ create policy "Trip members can read members" on trip_members for select using (
   exists (select 1 from trip_members tm where tm.trip_id = trip_members.trip_id and tm.user_id = auth.uid())
 );
 create policy "Users can join trips" on trip_members for insert with check (user_id = auth.uid());
+create policy "Trip members can update members" on trip_members for update using (
+  exists (select 1 from trip_members tm where tm.trip_id = trip_members.trip_id and tm.user_id = auth.uid())
+);
+create policy "Trip members can leave trips" on trip_members for delete using (
+  exists (select 1 from trip_members tm where tm.trip_id = trip_members.trip_id and tm.user_id = auth.uid())
+);
 
 create policy "Trip members can read itinerary" on itinerary_items for select using (
   exists (select 1 from trip_members where trip_id = itinerary_items.trip_id and user_id = auth.uid())
 );
 create policy "Trip members can add itinerary" on itinerary_items for insert with check (
+  exists (select 1 from trip_members where trip_id = itinerary_items.trip_id and user_id = auth.uid())
+);
+create policy "Trip members can update itinerary" on itinerary_items for update using (
+  exists (select 1 from trip_members where trip_id = itinerary_items.trip_id and user_id = auth.uid())
+);
+create policy "Trip members can delete itinerary" on itinerary_items for delete using (
   exists (select 1 from trip_members where trip_id = itinerary_items.trip_id and user_id = auth.uid())
 );
 
@@ -164,11 +179,18 @@ create policy "Trip members can read votes" on votes for select using (
 create policy "Trip members can add votes" on votes for insert with check (
   exists (select 1 from trip_members where trip_id = votes.trip_id and user_id = auth.uid())
 );
+create policy "Trip members can update votes" on votes for update using (
+  exists (select 1 from trip_members where trip_id = votes.trip_id and user_id = auth.uid())
+);
+create policy "Trip members can delete votes" on votes for delete using (
+  exists (select 1 from trip_members where trip_id = votes.trip_id and user_id = auth.uid())
+);
 
 create policy "Trip members can read vote responses" on vote_responses for select using (
   exists (select 1 from votes v join trip_members tm on tm.trip_id = v.trip_id where v.id = vote_responses.vote_id and tm.user_id = auth.uid())
 );
 create policy "Users can submit vote responses" on vote_responses for insert with check (user_id = auth.uid());
+create policy "Users can change own vote responses" on vote_responses for update using (user_id = auth.uid());
 
 create policy "Users can read own notifications" on notifications for select using (user_id = auth.uid());
 create policy "Users can read own reminder settings" on reminder_settings for select using (user_id = auth.uid());

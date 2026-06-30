@@ -45,8 +45,9 @@ These run server-side and use a **service-role** Supabase client to bypass RLS f
 - **Styling is all inline `style={}` objects** — no CSS framework, no global stylesheet. Brand color is `#1a9e7a`. Match the surrounding inline-style pattern rather than introducing CSS files.
 - **Env var inconsistency to watch:** `app/api/join` reads `SUPABASE_SERVICE_KEY` while `app/api/notifications` and `app/api/reminders` read `SUPABASE_SERVICE_ROLE_KEY`. They are intended to be the same secret under two names — keep both set, or unify them if you touch these routes.
 - `lib/supabase.ts` falls back to placeholder URL/key (with a warning) when env vars are missing, so the app boots without a configured Supabase — auth will silently fail in that state.
-- Required env (`.env.local`): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, the `NEXT_PUBLIC_FIREBASE_*` keys + `FIREBASE_VAPID_KEY` / `FIREBASE_SERVER_KEY`, `RESEND_API_KEY`, `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`.
+- Env vars live in `.env.local` (see that file for the full list). The non-obvious ones: both `SUPABASE_SERVICE_KEY` and `SUPABASE_SERVICE_ROLE_KEY` (same secret, two names — see above), `CRON_SECRET` (gates the cron route), and the Firebase push trio `FIREBASE_VAPID_KEY` / `FIREBASE_SERVER_KEY` / `NEXT_PUBLIC_APP_URL` (used by the notification fan-out).
 - The invite email's `from` address (`invites@yourdomain.com` in `app/api/invite`) is a placeholder and must be a Resend-verified domain to actually send.
+- **FCM service worker:** browser push via Firebase Cloud Messaging needs a `public/firebase-messaging-sw.js` service worker to receive messages, but `public/` is currently empty. Anyone wiring up push delivery will need to add it (plus client-side `requestNotificationPermission()` from `lib/firebase.ts` to capture each user's `push_token`).
 
 ## Current state (partially scaffolded)
 
