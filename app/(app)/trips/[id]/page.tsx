@@ -3,15 +3,17 @@ import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import InvitePeople from '@/components/InvitePeople'
+import ExpensesTab from '@/components/ExpensesTab'
 import ItineraryTab, { ITEM_FIELDS, type Item } from '@/components/ItineraryTab'
+import UpdatesLink from '@/components/UpdatesLink'
 import { useUser } from '@/lib/useUser'
+import type { Expense, Settlement } from '@/lib/money'
 import { pageStyle, columnStyle, cardStyle, linkBtnStyle, mutedStyle, errorStyle } from '@/lib/styles'
 
 // ── TYPES ──
-type Trip = { id: string; name: string; destination: string; dates: string | null }
-type Expense = { id: string; name: string; amount: number; paid_by_name: string | null }
+type Trip = { id: string; name: string; destination: string; dates: string | null; created_by: string | null }
 type Member = { id: string; user_id: string; role: string | null; color: string | null; profiles: { name: string | null } | null }
-type TripData = { trip: Trip; items: Item[]; expenses: Expense[]; members: Member[] }
+type TripData = { trip: Trip; items: Item[]; expenses: Expense[]; settlements: Settlement[]; members: Member[] }
 
 const TABS = ['Itinerary', 'Expenses', 'Members'] as const
 type Tab = typeof TABS[number]
@@ -25,19 +27,21 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
 
   // ── DATA ──
   const load = useCallback(async () => {
-    const [trip, items, expenses, members] = await Promise.all([
-      supabase.from('trips').select('id, name, destination, dates').eq('id', params.id).maybeSingle(),
+    const [trip, items, expenses, settlements, members] = await Promise.all([
+      supabase.from('trips').select('id, name, destination, dates, created_by').eq('id', params.id).maybeSingle(),
       supabase.from('itinerary_items').select(ITEM_FIELDS).eq('trip_id', params.id)
         .order('item_date', { nullsFirst: false }).order('start_time', { nullsFirst: true }).order('sort_order').order('created_at').returns<Item[]>(),
-      supabase.from('expenses').select('id, name, amount, paid_by_name').eq('trip_id', params.id).order('created_at', { ascending: false }),
+      supabase.from('expenses').select('id, name, amount, paid_by, paid_by_name, created_by, expense_shares(user_id, amount)')
+        .eq('trip_id', params.id).order('created_at', { ascending: false }).returns<Expense[]>(),
+      supabase.from('settlements').select('id, from_user, to_user, amount, created_at').eq('trip_id', params.id).order('created_at', { ascending: false }),
       supabase.from('trip_members').select('id, user_id, role, color, profiles(name)').eq('trip_id', params.id).order('joined_at').returns<Member[]>(),
     ])
     // 22P02 = the id in the address isn't a valid trip id
     if (trip.error?.code === '22P02' || (!trip.error && !trip.data)) { setStatus('missing'); return }
     // A failed refresh keeps the last loaded trip on screen.
-    const error = trip.error || items.error || expenses.error || members.error
+    const error = trip.error || items.error || expenses.error || settlements.error || members.error
     if (error) { console.error('Trip error:', error); setStatus(s => s === 'ready' ? s : 'error'); return }
-    setData({ trip: trip.data!, items: items.data!, expenses: expenses.data!, members: members.data! })
+    setData({ trip: trip.data!, items: items.data!, expenses: expenses.data!, settlements: settlements.data!, members: members.data! })
     setStatus('ready')
   }, [params.id])
 
@@ -53,7 +57,10 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
   return (
     <main style={pageStyle}>
       <div style={columnStyle}>
-        <Link href="/trips" style={{color:'#1a9e7a',fontSize:14,fontWeight:600,textDecoration:'none'}}>← Your trips</Link>
+        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
+          <Link href="/trips" style={{color:'#1a9e7a',fontSize:14,fontWeight:600,textDecoration:'none'}}>← Your trips</Link>
+          {user && <UpdatesLink />}
+        </div>
 
         {status === 'loading' && <p style={{...mutedStyle,marginTop:20}}>Loading...</p>}
         {status === 'error' && <p role="alert" style={{...errorStyle,marginTop:20}}>This trip couldn&apos;t be loaded. Refresh the page to try again.</p>}
@@ -64,7 +71,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
           </div>
         )}
 
-        {status === 'ready' && data && (
+        {status === 'ready' && data && user && (
           <>
             <h1 style={{fontSize:26,margin:'16px 0 0',overflowWrap:'anywhere'}}>{data.trip.name}</h1>
             <p style={{...mutedStyle,overflowWrap:'anywhere'}}>{data.trip.destination} · {data.trip.dates || 'Dates TBD'}</p>
@@ -80,8 +87,11 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
               ))}
             </nav>
             {tab === 'Itinerary' && <ItineraryTab tripId={data.trip.id} items={data.items} onChange={load} />}
-            {tab === 'Expenses' && <ExpensesTab expenses={data.expenses} />}
-            {tab === 'Members' && <MembersTab members={data.members} userId={user?.id} tripId={data.trip.id} />}
+            {tab === 'Expenses' && (
+              <ExpensesTab tripId={data.trip.id} tripCreator={data.trip.created_by} userId={user.id} people={data.members.map(toPerson)}
+                expenses={data.expenses} settlements={data.settlements} onChange={load} />
+            )}
+            {tab === 'Members' && <MembersTab members={data.members} userId={user.id} tripId={data.trip.id} />}
           </>
         )}
       </div>
@@ -90,33 +100,12 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
 }
 
 // ── COMPONENTS ──
-function EmptyCard({ title }: { title: string }) {
-  return <div style={{...cardStyle,color:'#666'}}>{title}</div>
-}
-
-function ExpensesTab({ expenses }: { expenses: Expense[] }) {
-  if (!expenses.length) return <EmptyCard title="No expenses yet." />
-  return (
-    <>
-      {expenses.map(expense => (
-        <div key={expense.id} style={{...cardStyle,display:'flex',justifyContent:'space-between',gap:16}}>
-          <div>
-            <strong>{expense.name}</strong>
-            {expense.paid_by_name && <p style={mutedStyle}>Paid by {expense.paid_by_name}</p>}
-          </div>
-          <strong style={{whiteSpace:'nowrap'}}>{formatMoney(expense.amount)}</strong>
-        </div>
-      ))}
-    </>
-  )
-}
-
-function MembersTab({ members, userId, tripId }: { members: Member[]; userId?: string; tripId: string }) {
+function MembersTab({ members, userId, tripId }: { members: Member[]; userId: string; tripId: string }) {
   return (
     <>
       <InvitePeople tripId={tripId} />
       {members.map(member => {
-        const name = member.profiles?.name || 'Unnamed member'
+        const { name } = toPerson(member)
         return (
           <div key={member.id} style={{...cardStyle,display:'flex',alignItems:'center',gap:12}}>
             <span aria-hidden style={{width:36,height:36,borderRadius:'50%',background:member.color || '#1a9e7a',color:'#fff',
@@ -133,6 +122,6 @@ function MembersTab({ members, userId, tripId }: { members: Member[]; userId?: s
 }
 
 // ── HELPERS ──
-function formatMoney(amount: number) {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amount)
+function toPerson(member: Member) {
+  return { id: member.user_id, name: member.profiles?.name || 'Unnamed member' }
 }

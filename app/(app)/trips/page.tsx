@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import UpdatesLink from '@/components/UpdatesLink'
 import { useUser } from '@/lib/useUser'
 import {
   pageStyle, columnStyle, cardStyle, inputStyle, labelStyle, btnStyle, linkBtnStyle, mutedStyle, errorStyle,
@@ -45,7 +46,10 @@ export default function TripsPage() {
       <div style={columnStyle}>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}>
           <div style={{fontFamily:'Georgia,serif',fontSize:24}}>Go<em style={{color:'#1a9e7a'}}>Together</em></div>
-          <button style={linkBtnStyle} onClick={signOut}>Sign out</button>
+          <div style={{display:'flex',alignItems:'center',gap:20}}>
+            {user && <UpdatesLink />}
+            <button style={linkBtnStyle} onClick={signOut}>Sign out</button>
+          </div>
         </div>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'20px 0 16px'}}>
           <h1 style={{fontSize:24,margin:0}}>Your trips</h1>

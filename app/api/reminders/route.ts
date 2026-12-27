@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+import { adminClient, cronHeaders, isCronCall } from '@/lib/serverSupabase'
 
 export async function POST(req: NextRequest) {
+  // Only our own reminder jobs may call this.
+  if (!isCronCall(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  const supabase = adminClient()
   const { type } = await req.json() // 'morning' or 'evening'
 
   try {
@@ -51,7 +51,7 @@ export async function POST(req: NextRequest) {
       // Fire the push
       await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/notifications`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: cronHeaders(),
         body: JSON.stringify({
           tripId: trip.id,
           title,

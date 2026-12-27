@@ -31,6 +31,16 @@ export async function isTripMember(admin: SupabaseClient, tripId: string, userId
   return !!data
 }
 
+// Reminder jobs identify themselves with CRON_SECRET. If it isn't set, nobody gets in.
+export function isCronCall(req: Request) {
+  const secret = process.env.CRON_SECRET
+  return !!secret && req.headers.get('authorization') === `Bearer ${secret}`
+}
+
+export function cronHeaders() {
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${process.env.CRON_SECRET}` }
+}
+
 // ── INVITES ──
 type Invite = {
   id: string; trip_id: string; email: string | null; accepted: boolean; created_at: string

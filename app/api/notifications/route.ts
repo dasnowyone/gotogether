@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.SUPABASE_SERVICE_ROLE_KEY!
-)
+import { adminClient, cronHeaders, isCronCall } from '@/lib/serverSupabase'
 
 export async function POST(req: NextRequest) {
+  // Only our own reminder jobs may call this.
+  if (!isCronCall(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+  const supabase = adminClient()
   const { tripId, userId, type, title, body } = await req.json()
 
   if (!tripId || !userId || !title || !body) {
@@ -57,10 +57,10 @@ export async function POST(req: NextRequest) {
 
 // Called by a daily cron job to fire morning and evening reminders
 export async function GET(req: NextRequest) {
-  const authHeader = req.headers.get('authorization')
-  if (authHeader !== `Bearer ${process.env.CRON_SECRET}`) {
+  if (!isCronCall(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+  const supabase = adminClient()
 
   try {
     // Get all reminder settings that are enabled
@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
       if (isMorning && setting.morning_enabled) {
         await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/notifications`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: cronHeaders(),
           body: JSON.stringify({
             tripId: setting.trip_id,
             userId: setting.user_id,
@@ -98,7 +98,7 @@ export async function GET(req: NextRequest) {
       if (isEvening && setting.evening_enabled) {
         await fetch(`${process.env.NEXT_PUBLIC_APP_URL}/api/notifications`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: cronHeaders(),
           body: JSON.stringify({
             tripId: setting.trip_id,
             userId: setting.user_id,

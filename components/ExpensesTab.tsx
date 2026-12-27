@@ -1,0 +1,189 @@
+'use client'
+import { useState } from 'react'
+import { supabase } from '@/lib/supabase'
+import Balances from '@/components/Balances'
+import { formatCents, parseCents, splitEqually, toCents, type Expense, type Settlement } from '@/lib/money'
+import { btnStyle, cardStyle, errorStyle, inputStyle, labelStyle, linkBtnStyle, mutedStyle } from '@/lib/styles'
+
+// ── TYPES ──
+type Person = { id: string; name: string }
+type Props = {
+  tripId: string; tripCreator: string | null; userId: string; people: Person[]
+  expenses: Expense[]; settlements: Settlement[]; onChange: () => Promise<void>
+}
+
+// ── SCREEN ──
+export default function ExpensesTab({ tripId, tripCreator, userId, people, expenses, settlements, onChange }: Props) {
+  const [editing, setEditing] = useState<string | null>(null) // an expense id, or 'new'
+
+  const nameOf = (id: string | null) => people.find(p => p.id === id)?.name ?? 'Someone'
+  const close = () => setEditing(null)
+  const form = (expense?: Expense) => (
+    <ExpenseForm key={expense?.id ?? 'new'} tripId={tripId} userId={userId} people={people} expense={expense}
+      onCancel={close} onSaved={async () => { await onChange(); close() }} />
+  )
+
+  return (
+    <>
+      <Balances tripId={tripId} userId={userId} expenses={expenses} settlements={settlements} nameOf={nameOf} onChange={onChange} />
+      {editing === 'new'
+        ? form()
+        : <button style={{...btnStyle,margin:'4px 0 16px'}} onClick={() => setEditing('new')}>Add expense</button>}
+      {!expenses.length && editing !== 'new' && <div style={{...cardStyle,color:'#666'}}>No expenses yet.</div>}
+      {expenses.map(expense => editing === expense.id ? form(expense) : (
+        <div key={expense.id} style={{...cardStyle,display:'flex',justifyContent:'space-between',gap:16}}>
+          <div>
+            <strong>{expense.name}</strong>
+            <p style={mutedStyle}>Paid by {expense.paid_by === userId ? 'you' : expense.paid_by ? nameOf(expense.paid_by) : expense.paid_by_name || 'someone'}</p>
+            {expense.expense_shares.length
+              ? expense.expense_shares.map(share => (
+                  <p key={share.user_id} style={{...mutedStyle,fontSize:13}}>{share.user_id === userId ? 'Your share' : nameOf(share.user_id)}: {formatCents(toCents(share.amount))}</p>
+                ))
+              : <p style={{...mutedStyle,color:'#9a5b00'}}>Not split yet</p>}
+          </div>
+          <div style={{textAlign:'right'}}>
+            <strong style={{whiteSpace:'nowrap'}}>{formatCents(toCents(expense.amount))}</strong>
+            {[expense.created_by, expense.paid_by, tripCreator].includes(userId) && (
+              <div><button style={linkBtnStyle} aria-label={`Edit ${expense.name}`} onClick={() => setEditing(expense.id)}>Edit</button></div>
+            )}
+          </div>
+        </div>
+      ))}
+    </>
+  )
+}
+
+// ── COMPONENTS ──
+function ExpenseForm({ tripId, userId, people, expense, onCancel, onSaved }: {
+  tripId: string; userId: string; people: Person[]; expense?: Expense; onCancel: () => void; onSaved: () => Promise<void>
+}) {
+  const saved = new Map(expense?.expense_shares.map(s => [s.user_id, toCents(s.amount)]))
+  const wasEqual = !saved.size || isEqualSplit(Array.from(saved.values()))
+
+  const [name, setName]         = useState(expense?.name ?? '')
+  const [amount, setAmount]     = useState(expense ? centsToText(toCents(expense.amount)) : '')
+  const [payer, setPayer]       = useState(expense ? expense.paid_by ?? '' : userId)
+  const [mode, setMode]         = useState<'equal' | 'exact'>(wasEqual ? 'equal' : 'exact')
+  const [included, setIncluded] = useState(() => people.filter(p => !saved.size || saved.has(p.id)).map(p => p.id))
+  const [exact, setExact]       = useState<Record<string, string>>(() =>
+    wasEqual ? {} : Object.fromEntries(Array.from(saved, ([id, cents]) => [id, centsToText(cents)])))
+  const [error, setError]       = useState('')
+  const [saving, setSaving]     = useState(false)
+
+  const total = parseCents(amount)
+  const inOrder = people.filter(p => included.includes(p.id))
+  const equalShares = total && inOrder.length ? splitEqually(total, inOrder.length) : []
+  const exactCents = people.map(p => exact[p.id]?.trim() ? parseCents(exact[p.id]) : 0)
+  const left = total === null || exactCents.includes(null) ? null : total - exactCents.reduce<number>((sum, c) => sum + c!, 0)
+
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!name.trim()) { setError('Add what the expense was for.'); return }
+    if (!total) { setError('Enter an amount, such as 42.50.'); return }
+    if (!payer) { setError('Choose who paid.'); return }
+    if (mode === 'equal' && !inOrder.length) { setError('Choose at least one person to split it with.'); return }
+    if (mode === 'exact' && left === null) { setError('Check each person\'s amount. Use numbers such as 12.50.'); return }
+    if (mode === 'exact' && left !== 0) { setError(`The shares must add up to ${formatCents(total)}.`); return }
+
+    const shares = mode === 'equal'
+      ? inOrder.map((p, i) => ({ user_id: p.id, cents: equalShares[i] }))
+      : people.map((p, i) => ({ user_id: p.id, cents: exactCents[i]! }))
+
+    setSaving(true); setError('')
+    const { error } = await supabase.rpc('save_expense', {
+      edit_id: expense?.id ?? null,
+      for_trip: tripId,
+      expense_name: name,
+      total: centsToText(total),
+      payer,
+      shares: shares.filter(s => s.cents > 0).map(s => ({ user_id: s.user_id, amount: centsToText(s.cents) })),
+    })
+    if (error) {
+      console.error('Save expense error:', error)
+      setError('This expense couldn\'t be saved. Please try again.')
+      setSaving(false)
+      return
+    }
+    await onSaved()
+  }
+
+  const handleDelete = async () => {
+    if (!expense || !window.confirm(`Delete "${expense.name}" for everyone? This changes who owes whom.`)) return
+    setSaving(true); setError('')
+    const { error } = await supabase.from('expenses').delete().eq('id', expense.id)
+    if (error) {
+      console.error('Delete expense error:', error)
+      setError('This expense couldn\'t be deleted. Please try again.')
+      setSaving(false)
+      return
+    }
+    await onSaved()
+  }
+
+  return (
+    <form style={cardStyle} onSubmit={handleSave}>
+      <label style={labelStyle}>What was it for?
+        <input style={inputStyle} value={name} maxLength={120} autoFocus onChange={e => setName(e.target.value)} />
+      </label>
+      <label style={labelStyle}>Amount
+        <input style={inputStyle} value={amount} inputMode="decimal" placeholder="0.00" onChange={e => setAmount(e.target.value)} />
+      </label>
+      <label style={labelStyle}>Paid by
+        <select style={{...inputStyle,background:'#fff'}} value={payer} onChange={e => setPayer(e.target.value)}>
+          {!payer && <option value="">Choose a person</option>}
+          {people.map(p => <option key={p.id} value={p.id}>{p.id === userId ? `${p.name} (you)` : p.name}</option>)}
+        </select>
+      </label>
+
+      <fieldset style={{border:'none',padding:0,margin:'0 0 14px'}}>
+        <legend style={{...labelStyle,padding:0,marginBottom:6}}>Split</legend>
+        <div style={{display:'flex',gap:20,marginBottom:8}}>
+          {([['equal', 'Equally'], ['exact', 'Exact amounts']] as const).map(([value, label]) => (
+            <label key={value} style={{display:'flex',alignItems:'center',gap:8,fontSize:15,padding:'8px 0'}}>
+              <input type="radio" name="split" checked={mode === value} onChange={() => setMode(value)} />{label}
+            </label>
+          ))}
+        </div>
+        {mode === 'equal' && people.map(p => {
+          const position = inOrder.findIndex(x => x.id === p.id)
+          return (
+            <label key={p.id} style={{display:'flex',alignItems:'center',gap:10,fontSize:15,padding:'8px 0'}}>
+              <input type="checkbox" checked={position >= 0}
+                onChange={e => setIncluded(ids => e.target.checked ? [...ids, p.id] : ids.filter(id => id !== p.id))} />
+              <span style={{flex:1}}>{p.name}</span>
+              {position >= 0 && equalShares.length > 0 && <span style={{color:'#666'}}>{formatCents(equalShares[position])}</span>}
+            </label>
+          )
+        })}
+        {mode === 'exact' && (
+          <>
+            {people.map(p => (
+              <label key={p.id} style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:12,fontSize:15,marginBottom:8}}>
+                <span>{p.name}</span>
+                <input style={{...inputStyle,width:120,margin:0,textAlign:'right'}} inputMode="decimal" placeholder="0.00"
+                  value={exact[p.id] ?? ''} onChange={e => setExact(all => ({ ...all, [p.id]: e.target.value }))} />
+              </label>
+            ))}
+            {left !== null && (
+              <p style={{...mutedStyle,textAlign:'right',color:left === 0 ? '#14785c' : '#9a5b00'}}>
+                {left === 0 ? 'Adds up' : left > 0 ? `${formatCents(left)} left to assign` : `${formatCents(-left)} too much`}
+              </p>
+            )}
+          </>
+        )}
+      </fieldset>
+
+      {error && <p role="alert" style={errorStyle}>{error}</p>}
+      <div style={{display:'flex',gap:16}}>
+        <button type="submit" style={btnStyle} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>
+        <button type="button" style={linkBtnStyle} onClick={onCancel} disabled={saving}>Cancel</button>
+        {expense && <button type="button" style={{...linkBtnStyle,color:'#c83232',marginLeft:'auto'}} onClick={handleDelete} disabled={saving}>Delete</button>}
+      </div>
+    </form>
+  )
+}
+
+// ── HELPERS ──
+const centsToText = (cents: number) => (cents / 100).toFixed(2)
+
+const isEqualSplit = (cents: number[]) => Math.max(...cents) - Math.min(...cents) <= 1
