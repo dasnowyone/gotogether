@@ -4,7 +4,7 @@
 export type Share = { user_id: string; amount: number }
 export type Expense = {
   id: string; name: string; amount: number; paid_by: string | null; paid_by_name: string | null
-  created_by: string | null; expense_shares: Share[]
+  created_by: string | null; expense_splits: Share[]
 }
 export type Settlement = { id: string; from_user: string; to_user: string; amount: number; created_at: string }
 export type DebtLine = { label: string; cents: number }
@@ -43,7 +43,7 @@ export function getDebts(expenses: Expense[], settlements: Settlement[]): Debt[]
     pairs.set(`${a}:${b}`, debt)
   }
   for (const expense of expenses) {
-    for (const share of expense.expense_shares) {
+    for (const share of expense.expense_splits) {
       if (expense.paid_by && share.user_id !== expense.paid_by) {
         add(share.user_id, expense.paid_by, toCents(share.amount), expense.name)
       }

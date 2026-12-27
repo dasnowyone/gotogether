@@ -5,8 +5,8 @@ begin;
 
 -- ── ACCESS RULES ──
 -- You can mark your own updates as read, and change nothing else about them.
-drop policy if exists "Users can mark own notifications read" on public.notifications;
-create policy "Users can mark own notifications read" on public.notifications for update using (user_id = auth.uid());
+drop policy if exists "Users can mark notifications read" on public.notifications;
+create policy "Users can mark notifications read" on public.notifications for update using (user_id = auth.uid());
 revoke update on public.notifications from anon, authenticated;
 grant update (read) on public.notifications to authenticated;
 

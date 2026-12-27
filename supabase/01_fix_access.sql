@@ -4,15 +4,21 @@
 begin;
 
 -- ── HELPERS ──
--- These look up membership without triggering the access rules again,
--- which is what caused the "infinite recursion" error.
-create or replace function public.is_trip_member(check_trip_id uuid)
-returns boolean language sql stable security definer set search_path = '' as $$
-  select exists (
-    select 1 from public.trip_members
-    where trip_id = check_trip_id and user_id = auth.uid()
-  );
-$$;
+-- These look up membership without triggering the access rules again.
+-- The live database already has is_trip_member, so it is only created where it's missing.
+do $do$
+begin
+  if to_regprocedure('public.is_trip_member(uuid)') is null then
+    create function public.is_trip_member(check_trip_id uuid)
+    returns boolean language sql stable security definer set search_path = '' as $$
+      select exists (
+        select 1 from public.trip_members
+        where trip_id = check_trip_id and user_id = auth.uid()
+      );
+    $$;
+  end if;
+end;
+$do$;
 
 create or replace function public.is_trip_creator(check_trip_id uuid)
 returns boolean language sql stable security definer set search_path = '' as $$

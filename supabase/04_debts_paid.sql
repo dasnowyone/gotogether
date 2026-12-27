@@ -1,5 +1,5 @@
 -- Step 7: record when one member has paid another back.
--- Run after 03_expense_shares.sql. This is only a record. No money moves.
+-- Run after 03_expense_splits.sql. This is only a record. No money moves.
 
 begin;
 
@@ -43,9 +43,9 @@ begin
   perform 1 from public.trips where id = for_trip for update;
 
   select
-    coalesce((select sum(s.amount) from public.expense_shares s join public.expenses e on e.id = s.expense_id
+    coalesce((select sum(s.amount) from public.expense_splits s join public.expenses e on e.id = s.expense_id
               where e.trip_id = for_trip and e.paid_by = creditor and s.user_id = debtor), 0)
-    - coalesce((select sum(s.amount) from public.expense_shares s join public.expenses e on e.id = s.expense_id
+    - coalesce((select sum(s.amount) from public.expense_splits s join public.expenses e on e.id = s.expense_id
               where e.trip_id = for_trip and e.paid_by = debtor and s.user_id = creditor), 0)
     - coalesce((select sum(p.amount) from public.settlements p
               where p.trip_id = for_trip and p.from_user = debtor and p.to_user = creditor), 0)

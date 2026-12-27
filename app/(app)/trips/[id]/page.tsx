@@ -31,7 +31,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
       supabase.from('trips').select('id, name, destination, dates, created_by').eq('id', params.id).maybeSingle(),
       supabase.from('itinerary_items').select(ITEM_FIELDS).eq('trip_id', params.id)
         .order('item_date', { nullsFirst: false }).order('start_time', { nullsFirst: true }).order('sort_order').order('created_at').returns<Item[]>(),
-      supabase.from('expenses').select('id, name, amount, paid_by, paid_by_name, created_by, expense_shares(user_id, amount)')
+      supabase.from('expenses').select('id, name, amount, paid_by, paid_by_name, created_by, expense_splits(user_id, amount)')
         .eq('trip_id', params.id).order('created_at', { ascending: false }).returns<Expense[]>(),
       supabase.from('settlements').select('id, from_user, to_user, amount, created_at').eq('trip_id', params.id).order('created_at', { ascending: false }),
       supabase.from('trip_members').select('id, user_id, role, color, profiles(name)').eq('trip_id', params.id).order('joined_at').returns<Member[]>(),

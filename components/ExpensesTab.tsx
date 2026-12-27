@@ -35,8 +35,8 @@ export default function ExpensesTab({ tripId, tripCreator, userId, people, expen
           <div>
             <strong>{expense.name}</strong>
             <p style={mutedStyle}>Paid by {expense.paid_by === userId ? 'you' : expense.paid_by ? nameOf(expense.paid_by) : expense.paid_by_name || 'someone'}</p>
-            {expense.expense_shares.length
-              ? expense.expense_shares.map(share => (
+            {expense.expense_splits.length
+              ? expense.expense_splits.map(share => (
                   <p key={share.user_id} style={{...mutedStyle,fontSize:13}}>{share.user_id === userId ? 'Your share' : nameOf(share.user_id)}: {formatCents(toCents(share.amount))}</p>
                 ))
               : <p style={{...mutedStyle,color:'#9a5b00'}}>Not split yet</p>}
@@ -57,7 +57,7 @@ export default function ExpensesTab({ tripId, tripCreator, userId, people, expen
 function ExpenseForm({ tripId, userId, people, expense, onCancel, onSaved }: {
   tripId: string; userId: string; people: Person[]; expense?: Expense; onCancel: () => void; onSaved: () => Promise<void>
 }) {
-  const saved = new Map(expense?.expense_shares.map(s => [s.user_id, toCents(s.amount)]))
+  const saved = new Map(expense?.expense_splits.map(s => [s.user_id, toCents(s.amount)]))
   const wasEqual = !saved.size || isEqualSplit(Array.from(saved.values()))
 
   const [name, setName]         = useState(expense?.name ?? '')

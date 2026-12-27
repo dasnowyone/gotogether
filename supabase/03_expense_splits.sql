@@ -6,24 +6,49 @@ begin;
 -- ── TABLES ──
 alter table public.expenses add column if not exists created_by uuid references public.profiles(id);
 
-create table if not exists public.expense_shares (
-  expense_id uuid not null references public.expenses(id) on delete cascade,
-  user_id uuid not null references public.profiles(id),
-  amount numeric(12,2) not null check (amount > 0),
-  primary key (expense_id, user_id)
+-- The live database already has this table, so it is reused. Elsewhere it is created.
+create table if not exists public.expense_splits (
+  id uuid default gen_random_uuid() primary key,
+  expense_id uuid references public.expenses(id) on delete cascade,
+  user_id uuid references public.profiles(id),
+  amount numeric,
+  claimed_paid boolean default false,
+  settled boolean default false,
+  created_at timestamp with time zone default now()
 );
-alter table public.expense_shares enable row level security;
+alter table public.expense_splits enable row level security;
+
+-- Stop, changing nothing, if anyone already used the older paid flags.
+-- Those debts would otherwise show up as unpaid again.
+do $do$
+begin
+  if exists (select 1 from public.expense_splits where claimed_paid or settled) then
+    raise exception 'Stopped: some splits are already marked paid. Nothing was changed.';
+  end if;
+end;
+$do$;
+
+alter table public.expense_splits
+  alter column expense_id set not null,
+  alter column user_id set not null,
+  alter column amount set not null;
+create unique index if not exists expense_splits_one_per_person on public.expense_splits (expense_id, user_id);
 
 -- ── ACCESS RULES ──
-drop policy if exists "Trip members can read shares" on public.expense_shares;
-create policy "Trip members can read shares" on public.expense_shares for select using (
+drop policy if exists "Trip members can read splits" on public.expense_splits;
+create policy "Trip members can read splits" on public.expense_splits for select using (
   exists (select 1 from public.expenses e where e.id = expense_id and public.is_trip_member(e.trip_id))
 );
 
 -- Expenses are saved only through save_expense below, so shares always match the total.
 drop policy if exists "Trip members can add expenses" on public.expenses;
+drop policy if exists "Trip members can update expenses" on public.expenses;
+drop policy if exists "Trip members can add splits" on public.expense_splits;
+drop policy if exists "Trip members can update splits" on public.expense_splits;
+drop policy if exists "Trip members can delete splits" on public.expense_splits;
 
 -- The person who added it, the person who paid, or the trip's creator can delete it.
+drop policy if exists "Trip members can delete expenses" on public.expenses;
 drop policy if exists "Expense owners can delete expenses" on public.expenses;
 create policy "Expense owners can delete expenses" on public.expenses for delete using (
   public.is_trip_member(trip_id)
@@ -48,8 +73,11 @@ begin
   if total is null or total <= 0 or total >= 100000000 or total <> round(total, 2) then
     raise exception 'Total must be a positive amount in whole cents';
   end if;
-  if exists (select 1 from jsonb_array_elements(shares) s where (s->>'amount')::numeric <> round((s->>'amount')::numeric, 2)) then
-    raise exception 'Shares must be in whole cents';
+  if exists (
+    select 1 from jsonb_array_elements(shares) s
+    where (s->>'amount')::numeric <= 0 or (s->>'amount')::numeric <> round((s->>'amount')::numeric, 2)
+  ) then
+    raise exception 'Shares must be positive amounts in whole cents';
   end if;
   if (select sum((s->>'amount')::numeric) from jsonb_array_elements(shares) s) is distinct from total then
     raise exception 'Shares must add up to the total';
@@ -80,10 +108,10 @@ begin
     if saved_id is null then
       raise exception 'Expense not found, or not yours to edit';
     end if;
-    delete from public.expense_shares where expense_id = saved_id;
+    delete from public.expense_splits where expense_id = saved_id;
   end if;
 
-  insert into public.expense_shares (expense_id, user_id, amount)
+  insert into public.expense_splits (expense_id, user_id, amount)
   select saved_id, (s->>'user_id')::uuid, (s->>'amount')::numeric from jsonb_array_elements(shares) s;
   return saved_id;
 end;
@@ -98,7 +126,7 @@ returns trigger language plpgsql security definer set search_path = '' as $$
 begin
   if exists (select 1 from public.trips where id = old.trip_id) and exists (
     select 1 from public.expenses e
-    left join public.expense_shares s on s.expense_id = e.id
+    left join public.expense_splits s on s.expense_id = e.id
     where e.trip_id = old.trip_id and (e.paid_by = old.user_id or s.user_id = old.user_id)
   ) then
     raise exception 'This member is part of the trip''s expenses';
