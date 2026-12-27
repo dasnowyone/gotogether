@@ -1,26 +1,20 @@
 'use client'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import InvitePeople from '@/components/InvitePeople'
+import ItineraryTab, { ITEM_FIELDS, type Item } from '@/components/ItineraryTab'
 import { useUser } from '@/lib/useUser'
 import { pageStyle, columnStyle, cardStyle, linkBtnStyle, mutedStyle, errorStyle } from '@/lib/styles'
 
 // ── TYPES ──
 type Trip = { id: string; name: string; destination: string; dates: string | null }
-type Item = { id: string; section: string; title: string; sub: string | null }
 type Expense = { id: string; name: string; amount: number; paid_by_name: string | null }
 type Member = { id: string; user_id: string; role: string | null; color: string | null; profiles: { name: string | null } | null }
 type TripData = { trip: Trip; items: Item[]; expenses: Expense[]; members: Member[] }
 
 const TABS = ['Itinerary', 'Expenses', 'Members'] as const
 type Tab = typeof TABS[number]
-
-const SECTIONS = [
-  { key: 'arrival', label: 'Arrival' },
-  { key: 'day', label: 'During the trip' },
-  { key: 'departure', label: 'Departure' },
-]
 
 // ── SCREEN ──
 export default function TripDetailPage({ params }: { params: { id: string } }) {
@@ -30,27 +24,31 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
   const [tab, setTab]       = useState<Tab>('Itinerary')
 
   // ── DATA ──
+  const load = useCallback(async () => {
+    const [trip, items, expenses, members] = await Promise.all([
+      supabase.from('trips').select('id, name, destination, dates').eq('id', params.id).maybeSingle(),
+      supabase.from('itinerary_items').select(ITEM_FIELDS).eq('trip_id', params.id)
+        .order('item_date', { nullsFirst: false }).order('start_time', { nullsFirst: true }).order('sort_order').order('created_at').returns<Item[]>(),
+      supabase.from('expenses').select('id, name, amount, paid_by_name').eq('trip_id', params.id).order('created_at', { ascending: false }),
+      supabase.from('trip_members').select('id, user_id, role, color, profiles(name)').eq('trip_id', params.id).order('joined_at').returns<Member[]>(),
+    ])
+    // 22P02 = the id in the address isn't a valid trip id
+    if (trip.error?.code === '22P02' || (!trip.error && !trip.data)) { setStatus('missing'); return }
+    // A failed refresh keeps the last loaded trip on screen.
+    const error = trip.error || items.error || expenses.error || members.error
+    if (error) { console.error('Trip error:', error); setStatus(s => s === 'ready' ? s : 'error'); return }
+    setData({ trip: trip.data!, items: items.data!, expenses: expenses.data!, members: members.data! })
+    setStatus('ready')
+  }, [params.id])
+
+  // Reload when someone comes back to the page, so everyone sees the latest plan.
   useEffect(() => {
     if (!user) return
-    let active = true
-    const load = async () => {
-      const [trip, items, expenses, members] = await Promise.all([
-        supabase.from('trips').select('id, name, destination, dates').eq('id', params.id).maybeSingle(),
-        supabase.from('itinerary_items').select('id, section, title, sub').eq('trip_id', params.id).order('sort_order').order('created_at'),
-        supabase.from('expenses').select('id, name, amount, paid_by_name').eq('trip_id', params.id).order('created_at', { ascending: false }),
-        supabase.from('trip_members').select('id, user_id, role, color, profiles(name)').eq('trip_id', params.id).order('joined_at').returns<Member[]>(),
-      ])
-      if (!active) return
-      // 22P02 = the id in the address isn't a valid trip id
-      if (trip.error?.code === '22P02' || (!trip.error && !trip.data)) { setStatus('missing'); return }
-      const error = trip.error || items.error || expenses.error || members.error
-      if (error) { console.error('Trip error:', error); setStatus('error'); return }
-      setData({ trip: trip.data!, items: items.data!, expenses: expenses.data!, members: members.data! })
-      setStatus('ready')
-    }
     load()
-    return () => { active = false }
-  }, [user, params.id])
+    const onVisible = () => { if (document.visibilityState === 'visible') load() }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => document.removeEventListener('visibilitychange', onVisible)
+  }, [user, load])
 
   return (
     <main style={pageStyle}>
@@ -81,7 +79,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
                 >{name}</button>
               ))}
             </nav>
-            {tab === 'Itinerary' && <ItineraryTab items={data.items} />}
+            {tab === 'Itinerary' && <ItineraryTab tripId={data.trip.id} items={data.items} onChange={load} />}
             {tab === 'Expenses' && <ExpensesTab expenses={data.expenses} />}
             {tab === 'Members' && <MembersTab members={data.members} userId={user?.id} tripId={data.trip.id} />}
           </>
@@ -94,29 +92,6 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
 // ── COMPONENTS ──
 function EmptyCard({ title }: { title: string }) {
   return <div style={{...cardStyle,color:'#666'}}>{title}</div>
-}
-
-function ItineraryTab({ items }: { items: Item[] }) {
-  if (!items.length) return <EmptyCard title="Nothing planned yet." />
-  return (
-    <>
-      {SECTIONS.map(({ key, label }) => {
-        const inSection = items.filter(item => item.section === key)
-        if (!inSection.length) return null
-        return (
-          <section key={key}>
-            <h2 style={{fontSize:16,margin:'20px 0 10px'}}>{label}</h2>
-            {inSection.map(item => (
-              <div key={item.id} style={cardStyle}>
-                <strong>{item.title}</strong>
-                {item.sub && <p style={mutedStyle}>{item.sub}</p>}
-              </div>
-            ))}
-          </section>
-        )
-      })}
-    </>
-  )
 }
 
 function ExpensesTab({ expenses }: { expenses: Expense[] }) {
