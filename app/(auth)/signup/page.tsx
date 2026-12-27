@@ -1,7 +1,8 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
+import { ensureProfile, nextPath } from '@/lib/afterAuth'
 
 export default function SignupPage() {
   const router = useRouter()
@@ -10,17 +11,23 @@ export default function SignupPage() {
   const [password, setPassword] = useState('')
   const [error, setError]       = useState('')
   const [loading, setLoading]   = useState(false)
+  const [notice, setNotice]     = useState('')
+  const [query, setQuery]       = useState('') // keeps an invite link across login and signup
+
+  useEffect(() => setQuery(window.location.search), [])
 
   const handleSignup = async () => {
     setLoading(true); setError('')
-    const { data, error } = await supabase.auth.signUp({ email, password })
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: name.trim() } } })
     if (error) { setError(error.message); setLoading(false); return }
-    if (data.user) {
-      // Profile row is auto-created by a DB trigger on signup.
-      // Here we just add the name the user typed in the form.
-      await supabase.from('profiles').update({ name }).eq('id', data.user.id)
+    if (!data.session) {
+      // Supabase is set to confirm emails first. The profile is finished at first sign-in.
+      setNotice('Check your email to confirm your account, then come back here and sign in.')
+      setLoading(false)
+      return
     }
-    router.push('/trips')
+    await ensureProfile(data.session.user)
+    router.push(nextPath())
   }
 
   return (
@@ -50,12 +57,13 @@ export default function SignupPage() {
           onKeyDown={e=>e.key==='Enter'&&handleSignup()}
         />
         {error && <p style={{color:'#c83232',fontSize:12,marginBottom:12}}>{error}</p>}
+        {notice && <p role="status" style={{color:'#14785c',fontSize:14,marginBottom:12}}>{notice}</p>}
         <button style={btnStyle} onClick={handleSignup} disabled={loading}>
           {loading ? 'Creating account...' : 'Create Account'}
         </button>
         <p style={{textAlign:'center',fontSize:13,marginTop:16,color:'#666'}}>
           Already have an account?{' '}
-          <a href="/login" style={{color:'#1a9e7a',fontWeight:600}}>Sign in</a>
+          <a href={`/login${query}`} style={{color:'#1a9e7a',fontWeight:600}}>Sign in</a>
         </p>
       </div>
     </div>

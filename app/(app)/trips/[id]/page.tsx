@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
+import InvitePeople from '@/components/InvitePeople'
 import { useUser } from '@/lib/useUser'
 import { pageStyle, columnStyle, cardStyle, linkBtnStyle, mutedStyle, errorStyle } from '@/lib/styles'
 
@@ -82,7 +83,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
             </nav>
             {tab === 'Itinerary' && <ItineraryTab items={data.items} />}
             {tab === 'Expenses' && <ExpensesTab expenses={data.expenses} />}
-            {tab === 'Members' && <MembersTab members={data.members} userId={user?.id} />}
+            {tab === 'Members' && <MembersTab members={data.members} userId={user?.id} tripId={data.trip.id} />}
           </>
         )}
       </div>
@@ -135,9 +136,10 @@ function ExpensesTab({ expenses }: { expenses: Expense[] }) {
   )
 }
 
-function MembersTab({ members, userId }: { members: Member[]; userId?: string }) {
+function MembersTab({ members, userId, tripId }: { members: Member[]; userId?: string; tripId: string }) {
   return (
     <>
+      <InvitePeople tripId={tripId} />
       {members.map(member => {
         const name = member.profiles?.name || 'Unnamed member'
         return (

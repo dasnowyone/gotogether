@@ -1,16 +1,40 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { Resend } from 'resend'
+import { adminClient, getCaller, isTripMember } from '@/lib/serverSupabase'
 
-const resend = new Resend(process.env.RESEND_API_KEY)
+// Names are typed by users, so they can't go into the email as raw HTML.
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 
 export async function POST(req: NextRequest) {
-  const { to, inviterName, tripName, destination, joinUrl } = await req.json()
+  const { to, tripId } = await req.json()
 
-  if (!to || !joinUrl) {
+  if (!to || !tripId) {
     return NextResponse.json({ error: 'Missing required fields' }, { status: 400 })
   }
 
   try {
+    const admin = adminClient()
+    const user = await getCaller(admin, req)
+    if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+    if (!(await isTripMember(admin, tripId, user.id))) {
+      return NextResponse.json({ error: 'Not a member of this trip' }, { status: 403 })
+    }
+
+    const { data: invite, error } = await admin
+      .from('invites')
+      .insert({ trip_id: tripId, invited_by: user.id, email: to })
+      .select('token, trips(name, destination), profiles(name)')
+      .returns<{ token: string; trips: { name: string; destination: string }; profiles: { name: string | null } }[]>()
+      .single()
+    if (error) throw error
+
+    const inviterName = invite.profiles.name || 'A friend'
+    const tripName = invite.trips.name
+    const destination = invite.trips.destination
+    const joinUrl = `${process.env.NEXT_PUBLIC_APP_URL}/join?token=${invite.token}`
+
+    const resend = new Resend(process.env.RESEND_API_KEY)
     await resend.emails.send({
       from: 'GoTogether <invites@yourdomain.com>',
       to,
@@ -22,8 +46,8 @@ export async function POST(req: NextRequest) {
 
           <h2 style="font-size: 20px; margin-bottom: 8px;">You're invited!</h2>
           <p style="color: #444; line-height: 1.6;">
-            <strong>${inviterName}</strong> has invited you to join their trip to
-            <strong>${destination}</strong> on GoTogether.
+            <strong>${escapeHtml(inviterName)}</strong> has invited you to join their trip to
+            <strong>${escapeHtml(destination)}</strong> on GoTogether.
           </p>
 
           <a href="${joinUrl}"

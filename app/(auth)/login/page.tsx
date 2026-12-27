@@ -1,7 +1,8 @@
 'use client'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import { useRouter } from 'next/navigation'
+import { ensureProfile, nextPath } from '@/lib/afterAuth'
 
 export default function LoginPage() {
   const router = useRouter()
@@ -9,12 +10,16 @@ export default function LoginPage() {
   const [password, setPassword] = useState('')
   const [error, setError]       = useState('')
   const [loading, setLoading]   = useState(false)
+  const [query, setQuery]       = useState('') // keeps an invite link across login and signup
+
+  useEffect(() => setQuery(window.location.search), [])
 
   const handleLogin = async () => {
     setLoading(true); setError('')
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) { setError(error.message); setLoading(false); return }
-    router.push('/trips')
+    await ensureProfile(data.user)
+    router.push(nextPath())
   }
 
   return (
@@ -43,7 +48,7 @@ export default function LoginPage() {
         </button>
         <p style={{textAlign:'center',fontSize:13,marginTop:16,color:'#666'}}>
           No account?{' '}
-          <a href="/signup" style={{color:'#1a9e7a',fontWeight:600}}>Sign up</a>
+          <a href={`/signup${query}`} style={{color:'#1a9e7a',fontWeight:600}}>Sign up</a>
         </p>
       </div>
     </div>
