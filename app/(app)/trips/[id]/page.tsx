@@ -12,7 +12,7 @@ import { pageStyle, columnStyle, cardStyle, linkBtnStyle, mutedStyle, errorStyle
 
 // ── TYPES ──
 type Trip = { id: string; name: string; destination: string; dates: string | null; created_by: string | null }
-type Member = { id: string; user_id: string; role: string | null; color: string | null; profiles: { name: string | null } | null }
+type Member = { id: string; user_id: string; color: string | null; profiles: { name: string | null } | null }
 type TripData = { trip: Trip; items: Item[]; expenses: Expense[]; settlements: Settlement[]; members: Member[] }
 
 const TABS = ['Itinerary', 'Expenses', 'Members'] as const
@@ -34,7 +34,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
       supabase.from('expenses').select('id, name, amount, paid_by, paid_by_name, created_by, expense_splits(user_id, amount)')
         .eq('trip_id', params.id).order('created_at', { ascending: false }).returns<Expense[]>(),
       supabase.from('settlements').select('id, from_user, to_user, amount, created_at').eq('trip_id', params.id).order('created_at', { ascending: false }),
-      supabase.from('trip_members').select('id, user_id, role, color, profiles(name)').eq('trip_id', params.id).order('joined_at').returns<Member[]>(),
+      supabase.from('trip_members').select('id, user_id, color, profiles(name)').eq('trip_id', params.id).order('joined_at').returns<Member[]>(),
     ])
     // 22P02 = the id in the address isn't a valid trip id
     if (trip.error?.code === '22P02' || (!trip.error && !trip.data)) { setStatus('missing'); return }
@@ -91,7 +91,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
               <ExpensesTab tripId={data.trip.id} tripCreator={data.trip.created_by} userId={user.id} people={data.members.map(toPerson)}
                 expenses={data.expenses} settlements={data.settlements} onChange={load} />
             )}
-            {tab === 'Members' && <MembersTab members={data.members} userId={user.id} tripId={data.trip.id} />}
+            {tab === 'Members' && <MembersTab members={data.members} userId={user.id} tripId={data.trip.id} tripCreator={data.trip.created_by} />}
           </>
         )}
       </div>
@@ -100,7 +100,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
 }
 
 // ── COMPONENTS ──
-function MembersTab({ members, userId, tripId }: { members: Member[]; userId: string; tripId: string }) {
+function MembersTab({ members, userId, tripId, tripCreator }: { members: Member[]; userId: string; tripId: string; tripCreator: string | null }) {
   return (
     <>
       <InvitePeople tripId={tripId} />
@@ -112,7 +112,7 @@ function MembersTab({ members, userId, tripId }: { members: Member[]; userId: st
               display:'flex',alignItems:'center',justifyContent:'center',fontWeight:600,flexShrink:0}}>{name[0].toUpperCase()}</span>
             <div>
               <strong>{name}{member.user_id === userId && ' (you)'}</strong>
-              {member.role === 'organizer' && <p style={mutedStyle}>Organizer</p>}
+              {member.user_id === tripCreator && <p style={mutedStyle}>Organizer</p>}
             </div>
           </div>
         )

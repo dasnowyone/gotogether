@@ -1,5 +1,5 @@
 -- Step 5: store each person's share of an expense.
--- Run after 02_itinerary_details.sql. Existing expenses are kept and show as "Not split yet".
+-- Run after 02_itinerary_details.sql. Existing expenses and splits are kept.
 
 begin;
 
@@ -14,25 +14,43 @@ create table if not exists public.expense_splits (
   amount numeric,
   claimed_paid boolean default false,
   settled boolean default false,
-  created_at timestamp with time zone default now()
+  created_at timestamp with time zone default now(),
+  unique (expense_id, user_id)
 );
 alter table public.expense_splits enable row level security;
-
--- Stop, changing nothing, if anyone already used the older paid flags.
--- Those debts would otherwise show up as unpaid again.
-do $do$
-begin
-  if exists (select 1 from public.expense_splits where claimed_paid or settled) then
-    raise exception 'Stopped: some splits are already marked paid. Nothing was changed.';
-  end if;
-end;
-$do$;
 
 alter table public.expense_splits
   alter column expense_id set not null,
   alter column user_id set not null,
   alter column amount set not null;
-create unique index if not exists expense_splits_one_per_person on public.expense_splits (expense_id, user_id);
+
+-- ── EXISTING SPLITS ──
+-- Make the shares of each existing expense add up to its total. What others owe stays the same:
+-- whatever they don't cover is recorded as the share of the person who paid.
+do $do$
+begin
+  update public.expense_splits set amount = round(amount, 2) where amount <> round(amount, 2);
+
+  if exists (
+    select 1 from public.expenses e join public.expense_splits s on s.expense_id = e.id
+    where e.paid_by is not null
+    group by e.id
+    having e.amount <> round(e.amount, 2) or min(s.amount) < 0
+      or coalesce(sum(s.amount) filter (where s.user_id <> e.paid_by), 0) > e.amount
+  ) then
+    raise exception 'Stopped: an existing expense has shares that do not fit its total. Nothing was changed.';
+  end if;
+
+  insert into public.expense_splits (expense_id, user_id, amount)
+  select e.id, e.paid_by, e.amount - sum(s.amount) filter (where s.user_id <> e.paid_by)
+  from public.expenses e join public.expense_splits s on s.expense_id = e.id
+  where e.paid_by is not null
+  group by e.id
+  having e.amount > sum(s.amount) filter (where s.user_id <> e.paid_by)
+  on conflict (expense_id, user_id) do update set amount = excluded.amount
+    where expense_splits.amount <> excluded.amount;
+end;
+$do$;
 
 -- ── ACCESS RULES ──
 drop policy if exists "Trip members can read splits" on public.expense_splits;

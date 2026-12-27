@@ -61,6 +61,16 @@ create policy "Trip members can read members" on public.trip_members for select 
 -- Nobody can add themselves from the browser. Invited people are added by the server (step 3).
 drop policy if exists "Users can join trips" on public.trip_members;
 
+-- The older accept_invite function lets a used one-person invite be used again.
+-- The app now joins people through the server, so the function is kept but closed to outside calls.
+do $do$
+begin
+  if to_regprocedure('public.accept_invite(text)') is not null then
+    revoke execute on function public.accept_invite(text) from public, anon, authenticated;
+  end if;
+end;
+$do$;
+
 -- Only the trip's creator can change members, and only their role and color.
 drop policy if exists "Trip members can update members" on public.trip_members;
 drop policy if exists "Trip creator can update members" on public.trip_members;

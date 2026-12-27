@@ -28,6 +28,16 @@ create policy "Either person can undo a settlement" on public.settlements for de
   auth.uid() in (from_user, to_user)
 );
 
+-- ── ALREADY PAID ──
+-- Carry over splits that were marked paid the old way, so they don't come back as debts.
+-- The old marks are then cleared, so running this again can't count them twice.
+insert into public.settlements (trip_id, from_user, to_user, amount, created_by)
+select e.trip_id, s.user_id, e.paid_by, s.amount, s.user_id
+from public.expense_splits s join public.expenses e on e.id = s.expense_id
+where (s.claimed_paid or s.settled) and s.amount > 0 and s.user_id <> e.paid_by;
+
+update public.expense_splits set claimed_paid = false, settled = false where claimed_paid or settled;
+
 -- ── MARK AS PAID ──
 -- Either of the two people can record it. The amount must match what is owed right now,
 -- so two people tapping at once can't record the same debt twice.
