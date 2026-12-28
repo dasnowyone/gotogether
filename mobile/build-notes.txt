@@ -1,1 +1,1 @@
-First build: sign in, trips, itinerary, expenses, checklist, invites and deleting an account.
+First test build: sign in, trips, itinerary, expenses, checklist, invites and deleting an account.
