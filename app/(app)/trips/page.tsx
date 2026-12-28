@@ -4,8 +4,10 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
 import CurrencySelect from '@/components/CurrencySelect'
+import DateFields from '@/components/DateFields'
 import UpdatesLink from '@/components/UpdatesLink'
 import { useUser } from '@/lib/useUser'
+import { checkDates, formatRange } from '@/lib/dates'
 import { DEFAULT_CURRENCY, TRIP_CURRENCIES } from '@/lib/currency'
 import {
   pageStyle, columnStyle, cardStyle, inputStyle, labelStyle, btnStyle, linkBtnStyle, mutedStyle, errorStyle,
@@ -78,7 +80,8 @@ function NewTripForm({ userId, onCancel }: { userId: string; onCancel: () => voi
   const router = useRouter()
   const [name, setName]               = useState('')
   const [destination, setDestination] = useState('')
-  const [dates, setDates]             = useState('')
+  const [start, setStart]             = useState('')
+  const [end, setEnd]                 = useState('')
   const [currency, setCurrency]       = useState(DEFAULT_CURRENCY)
   const [error, setError]             = useState('')
   const [saving, setSaving]           = useState(false)
@@ -86,6 +89,8 @@ function NewTripForm({ userId, onCancel }: { userId: string; onCancel: () => voi
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!name.trim() || !destination.trim()) { setError('Add a trip name and a destination.'); return }
+    const problem = checkDates(start, end)
+    if (problem) { setError(problem); return }
     setSaving(true); setError('')
     // The database adds the creator as the trip's first member.
     const { data, error } = await supabase
@@ -93,7 +98,7 @@ function NewTripForm({ userId, onCancel }: { userId: string; onCancel: () => voi
       .insert({
         name: name.trim(),
         destination: destination.trim(),
-        dates: dates.trim() || 'Dates TBD',
+        ...(start && { start_date: start, end_date: end, dates: formatRange(start, end) }),
         created_by: userId,
         ...(currency !== DEFAULT_CURRENCY && { currency }),
       })
@@ -109,16 +114,15 @@ function NewTripForm({ userId, onCancel }: { userId: string; onCancel: () => voi
   }
 
   return (
-    <form style={cardStyle} onSubmit={handleCreate}>
+    <form style={cardStyle} onSubmit={handleCreate} noValidate>
       <label style={labelStyle}>Trip name
         <input style={inputStyle} value={name} maxLength={80} autoFocus onChange={e => setName(e.target.value)} />
       </label>
       <label style={labelStyle}>Destination
         <input style={inputStyle} value={destination} maxLength={80} onChange={e => setDestination(e.target.value)} />
       </label>
-      <label style={labelStyle}>Dates (optional)
-        <input style={inputStyle} value={dates} maxLength={80} placeholder="June 12–18" onChange={e => setDates(e.target.value)} />
-      </label>
+      <DateFields start={start} end={end} onStart={setStart} onEnd={setEnd} />
+      <p style={{...mutedStyle,margin:'-6px 0 14px'}}>You can add dates later.</p>
       <CurrencySelect label="Currency" value={currency} options={TRIP_CURRENCIES} onChange={setCurrency} />
       {error && <p role="alert" style={errorStyle}>{error}</p>}
       <div style={{display:'flex',gap:16}}>

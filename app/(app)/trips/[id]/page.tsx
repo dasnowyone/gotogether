@@ -5,18 +5,21 @@ import { supabase } from '@/lib/supabase'
 import InvitePeople from '@/components/InvitePeople'
 import ExpensesTab, { type ExpenseDraft } from '@/components/ExpensesTab'
 import ItineraryTab, { ITEM_FIELDS, type Item, type ItemPerson } from '@/components/ItineraryTab'
+import TodayTab from '@/components/TodayTab'
 import UpdatesLink from '@/components/UpdatesLink'
+import { useNow } from '@/lib/useNow'
 import { useUser } from '@/lib/useUser'
+import { isTripTime, tripProgress, type TripDates } from '@/lib/dates'
 import { DEFAULT_CURRENCY } from '@/lib/currency'
 import type { Expense, Settlement } from '@/lib/money'
 import { pageStyle, columnStyle, cardStyle, linkBtnStyle, mutedStyle, errorStyle } from '@/lib/styles'
 
 // ── TYPES ──
-type Trip = { id: string; name: string; destination: string; dates: string | null; created_by: string | null; currency?: string }
+type Trip = { id: string; name: string; destination: string; dates: string | null; created_by: string | null; currency?: string } & TripDates
 type Member = { id: string; user_id: string; color: string | null; profiles: { name: string | null } | null }
 type TripData = { trip: Trip; items: Item[]; itemPeople: ItemPerson[]; expenses: Expense[]; settlements: Settlement[]; members: Member[] }
 
-const TABS = ['Itinerary', 'Expenses', 'Members'] as const
+const TABS = ['Today', 'Itinerary', 'Expenses', 'Members'] as const
 type Tab = typeof TABS[number]
 
 // ── SCREEN ──
@@ -24,7 +27,10 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
   const user = useUser()
   const [data, setData]     = useState<TripData | null>(null)
   const [status, setStatus] = useState<'loading' | 'ready' | 'missing' | 'error'>('loading')
-  const [tab, setTab]       = useState<Tab>('Itinerary')
+  const [chosenTab, setTab] = useState<Tab | null>(null)
+  const now = useNow()
+  // Until someone picks a tab, show Today during the trip and the itinerary before it.
+  const tab = chosenTab ?? (data && isTripTime(data.trip, now) ? 'Today' : 'Itinerary')
   const [costFor, setCostFor] = useState<ExpenseDraft | null>(null) // set by "Add cost" on an itinerary item
 
   // ── DATA ──
@@ -78,7 +84,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
         {status === 'ready' && data && user && (
           <>
             <h1 style={{fontSize:26,margin:'16px 0 0',overflowWrap:'anywhere'}}>{data.trip.name}</h1>
-            <p style={{...mutedStyle,overflowWrap:'anywhere'}}>{data.trip.destination} · {data.trip.dates || 'Dates TBD'}</p>
+            <p style={{...mutedStyle,overflowWrap:'anywhere'}}>{data.trip.destination} · {[data.trip.dates || 'Dates TBD', tripProgress(data.trip, now)].filter(Boolean).join(' · ')}</p>
             <nav aria-label="Trip sections" style={{display:'flex',gap:24,borderBottom:'1px solid #cfe5de',margin:'16px 0'}}>
               {TABS.map(name => (
                 <button
@@ -90,6 +96,10 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
                 >{name}</button>
               ))}
             </nav>
+            {tab === 'Today' && (
+              <TodayTab trip={data.trip} isOrganizer={data.trip.created_by === user.id} userId={user.id} now={now}
+                items={data.items} itemPeople={data.itemPeople} onChange={load} />
+            )}
             {tab === 'Itinerary' && (
               <ItineraryTab tripId={data.trip.id} currency={data.trip.currency ?? DEFAULT_CURRENCY} items={data.items} itemPeople={data.itemPeople} people={data.members.map(toPerson)}
                 expenses={data.expenses} onChange={load} onAddCost={draft => { setCostFor(draft); setTab('Expenses') }} />

@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import type { ExpenseDraft } from '@/components/ExpensesTab'
+import { formatDay, formatTimes } from '@/lib/dates'
 import { formatCents, toCents, type Expense } from '@/lib/money'
 import { btnStyle, cardStyle, errorStyle, inputStyle, labelStyle, linkBtnStyle, mutedStyle } from '@/lib/styles'
 
@@ -65,7 +66,7 @@ export default function ItineraryTab({ tripId, currency, items, itemPeople, peop
 function ItemCard({ item, currency, joining, cost, onEdit, onAddCost }: {
   item: Item; currency: string; joining: Person[] | null; cost: number; onEdit: () => void; onAddCost: () => void
 }) {
-  const time = item.start_time && [item.start_time, item.end_time].filter(Boolean).map(t => formatTime(t!)).join(' – ')
+  const time = formatTimes(item)
   return (
     <div style={{...cardStyle,display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:16}}>
       <div>
@@ -209,15 +210,4 @@ function groupByDay(items: Item[]) {
     else days.push({ date: item.item_date, items: [item] })
   }
   return days
-}
-
-// Built from the parts so the day never shifts with the viewer's time zone.
-function formatDay(date: string) {
-  const [y, m, d] = date.split('-').map(Number)
-  return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
-}
-
-function formatTime(time: string) {
-  const [h, m] = time.split(':').map(Number)
-  return `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`
 }
