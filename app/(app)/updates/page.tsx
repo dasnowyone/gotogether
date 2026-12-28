@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
 import { useUser } from '@/lib/useUser'
+import { addReminders } from '@/lib/reminders'
 import { cardStyle, columnStyle, errorStyle, mutedStyle, pageStyle } from '@/lib/styles'
 
 // ── TYPES ──
@@ -22,6 +23,7 @@ export default function UpdatesPage() {
     if (!user) return
     let active = true
     const load = async () => {
+      await addReminders()
       const { data, error } = await supabase
         .from('notifications')
         .select('id, trip_id, title, body, read, created_at, trips(name)')

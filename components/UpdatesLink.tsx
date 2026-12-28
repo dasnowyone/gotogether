@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { supabase } from '@/lib/supabase'
+import { addReminders } from '@/lib/reminders'
 
 // ── COMPONENTS ──
 // Link to the updates list, with the number of unread ones.
@@ -10,12 +11,15 @@ export default function UpdatesLink() {
 
   useEffect(() => {
     let active = true
-    supabase
-      .from('notifications')
-      .select('id', { count: 'exact', head: true })
-      .eq('read', false)
-      .then(({ count }) => { if (active) setUnread(count ?? 0) })
-    return () => { active = false }
+    const load = async () => {
+      if (document.visibilityState !== 'visible') return
+      await addReminders()
+      const { count } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('read', false)
+      if (active) setUnread(count ?? 0)
+    }
+    load()
+    document.addEventListener('visibilitychange', load)
+    return () => { active = false; document.removeEventListener('visibilitychange', load) }
   }, [])
 
   return (

@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import DateFields from '@/components/DateFields'
+import ReminderSettings from '@/components/ReminderSettings'
 import type { Item, ItemPerson } from '@/components/ItineraryTab'
 import { checkDates, formatRange, formatTimes, planFor, tripProgress, type TripDates } from '@/lib/dates'
 import { btnStyle, cardStyle, errorStyle, linkBtnStyle, mutedStyle } from '@/lib/styles'
@@ -48,6 +49,7 @@ export default function TodayTab({ trip, isOrganizer, userId, now, items, itemPe
         </>
       )}
       {!plan.now.length && !plan.next && !plan.rest.length && <div style={{...cardStyle,color:'#666'}}>Nothing coming up. Add plans with a date under Itinerary.</div>}
+      <ReminderSettings tripId={trip.id} userId={userId} />
     </>
   )
 }

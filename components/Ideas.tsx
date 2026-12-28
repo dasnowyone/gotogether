@@ -24,7 +24,8 @@ export default function Ideas({ userId, isOrganizer, ideas, people, onChange, on
   if (!ideas.length) return null
 
   const nameOf = (id: string) => id === userId ? 'You' : people.find(p => p.id === id)?.name ?? 'Someone'
-  const myAnswer = (idea: Idea) => voted?.id === idea.id ? voted.answer : idea.vote_responses.find(r => r.user_id === userId)?.response ?? null
+  const votesOn = (idea: Idea) => idea.vote_responses.filter(r => r.response === 'yes' || r.response === 'no')
+  const myAnswer = (idea: Idea) => voted?.id === idea.id ? voted.answer : votesOn(idea).find(r => r.user_id === userId)?.response ?? null
 
   const finish = async (failed: unknown) => {
     if (failed) { console.error('Vote error:', failed); setError('That couldn\'t be saved. Please try again.') }
@@ -55,7 +56,7 @@ export default function Ideas({ userId, isOrganizer, ideas, people, onChange, on
       {error && <p role="alert" style={errorStyle}>{error}</p>}
       {ideas.map(idea => {
         const mine = myAnswer(idea)
-        const others = idea.vote_responses.filter(r => r.user_id !== userId)
+        const others = votesOn(idea).filter(r => r.user_id !== userId)
         const voters = (answer: Answer) =>
           [...(mine === answer ? [userId] : []), ...others.filter(r => r.response === answer).map(r => r.user_id)]
         const waiting = people.filter(p => p.id === userId ? !mine : !others.some(r => r.user_id === p.id))
