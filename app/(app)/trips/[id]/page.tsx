@@ -5,6 +5,7 @@ import { supabase } from '@/lib/supabase'
 import InvitePeople from '@/components/InvitePeople'
 import ChecklistTab, { type ChecklistItem } from '@/components/ChecklistTab'
 import ExpensesTab, { type ExpenseDraft } from '@/components/ExpensesTab'
+import type { Idea } from '@/components/Ideas'
 import ItineraryTab, { ITEM_FIELDS, type Item, type ItemPerson } from '@/components/ItineraryTab'
 import TodayTab from '@/components/TodayTab'
 import UpdatesLink from '@/components/UpdatesLink'
@@ -18,7 +19,7 @@ import { pageStyle, columnStyle, cardStyle, linkBtnStyle, mutedStyle, errorStyle
 // ── TYPES ──
 type Trip = { id: string; name: string; destination: string; dates: string | null; created_by: string | null; currency?: string } & TripDates
 type Member = { id: string; user_id: string; color: string | null; profiles: { name: string | null } | null }
-type TripData = { trip: Trip; items: Item[]; itemPeople: ItemPerson[]; checklist: ChecklistItem[] | null; expenses: Expense[]; settlements: Settlement[]; members: Member[] }
+type TripData = { trip: Trip; items: Item[]; itemPeople: ItemPerson[]; checklist: ChecklistItem[] | null; ideas: Idea[] | null; expenses: Expense[]; settlements: Settlement[]; members: Member[] }
 
 const TABS = ['Today', 'Itinerary', 'Expenses', 'Checklist', 'Members'] as const
 type Tab = typeof TABS[number]
@@ -36,12 +37,14 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
 
   // ── DATA ──
   const load = useCallback(async () => {
-    const [trip, items, itemPeople, checklist, expenses, settlements, members] = await Promise.all([
+    const [trip, items, itemPeople, checklist, ideas, expenses, settlements, members] = await Promise.all([
       supabase.from('trips').select('*').eq('id', params.id).maybeSingle(),
       supabase.from('itinerary_items').select(ITEM_FIELDS).eq('trip_id', params.id)
         .order('item_date', { nullsFirst: false }).order('start_time', { nullsFirst: true }).order('sort_order').order('created_at').returns<Item[]>(),
       supabase.from('itinerary_people').select('item_id, user_id').eq('trip_id', params.id),
       supabase.from('checklist_items').select('id, title, assigned_to, done').eq('trip_id', params.id).order('created_at'),
+      supabase.from('votes').select('id, title, meta, created_by, vote_responses(user_id, response)')
+        .eq('trip_id', params.id).is('item_id', null).order('created_at').returns<Idea[]>(),
       supabase.from('expenses').select('*, expense_splits(user_id, amount)')
         .eq('trip_id', params.id).order('created_at', { ascending: false }).returns<Expense[]>(),
       supabase.from('settlements').select('id, from_user, to_user, amount, created_at').eq('trip_id', params.id).order('created_at', { ascending: false }),
@@ -54,7 +57,8 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
     if (error) { console.error('Trip error:', error); setStatus(s => s === 'ready' ? s : 'error'); return }
     if (itemPeople.error) console.error('Who is joining error:', itemPeople.error)
     if (checklist.error) console.error('Checklist error:', checklist.error)
-    setData({ trip: trip.data!, items: items.data!, itemPeople: itemPeople.data ?? [], checklist: checklist.data, expenses: expenses.data!, settlements: settlements.data!, members: members.data! })
+    if (ideas.error) console.error('Ideas error:', ideas.error)
+    setData({ trip: trip.data!, items: items.data!, itemPeople: itemPeople.data ?? [], checklist: checklist.data, ideas: ideas.data, expenses: expenses.data!, settlements: settlements.data!, members: members.data! })
     setStatus('ready')
   }, [params.id])
 
@@ -105,7 +109,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
             )}
             {tab === 'Itinerary' && (
               <ItineraryTab tripId={data.trip.id} userId={user.id} currency={data.trip.currency ?? DEFAULT_CURRENCY} items={data.items} itemPeople={data.itemPeople} people={data.members.map(toPerson)}
-                expenses={data.expenses} onChange={load} onAddCost={draft => { setCostFor(draft); setTab('Expenses') }} />
+                expenses={data.expenses} ideas={data.ideas} isOrganizer={data.trip.created_by === user.id} onChange={load} onAddCost={draft => { setCostFor(draft); setTab('Expenses') }} />
             )}
             {tab === 'Expenses' && (
               <ExpensesTab tripId={data.trip.id} currency={data.trip.currency ?? DEFAULT_CURRENCY} tripCreator={data.trip.created_by} userId={user.id} people={data.members.map(toPerson)}

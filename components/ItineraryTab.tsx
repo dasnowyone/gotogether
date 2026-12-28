@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import AddToCalendar from '@/components/AddToCalendar'
+import Ideas, { IdeaForm, type Idea } from '@/components/Ideas'
 import type { ExpenseDraft } from '@/components/ExpensesTab'
 import { formatDay, formatTimes } from '@/lib/dates'
 import { formatCents, toCents, type Expense } from '@/lib/money'
@@ -19,12 +20,14 @@ export type ItemPerson = { item_id: string; user_id: string }
 type Person = { id: string; name: string }
 type Props = {
   tripId: string; userId: string; currency: string; items: Item[]; itemPeople: ItemPerson[]; people: Person[]; expenses: Expense[]
+  ideas: Idea[] | null; isOrganizer: boolean
   onChange: () => Promise<void>; onAddCost: (draft: ExpenseDraft) => void
 }
 
 // ── SCREEN ──
-export default function ItineraryTab({ tripId, userId, currency, items, itemPeople, people, expenses, onChange, onAddCost }: Props) {
-  const [editing, setEditing] = useState<Item | 'new' | null>(null)
+export default function ItineraryTab({ tripId, userId, currency, items, itemPeople, people, expenses, ideas, isOrganizer, onChange, onAddCost }: Props) {
+  const [editing, setEditing] = useState<Item | 'new' | 'idea' | null>(null)
+  const [fromIdea, setFromIdea] = useState<Idea | null>(null) // the idea a new item is based on
   const [showCalendar, setShowCalendar] = useState(false)
 
   // Nobody chosen for an item means everyone is joining.
@@ -35,29 +38,42 @@ export default function ItineraryTab({ tripId, userId, currency, items, itemPeop
   const forCalendar = items.filter(i => i.item_date && joining(i).some(p => p.id === userId))
   const costsOf = (item: Item) => expenses.filter(e => e.itinerary_item_id === item.id)
 
-  const close = () => setEditing(null)
+  const close = () => { setEditing(null); setFromIdea(null) }
   const form = (item?: Item) => (
-    <ItemForm key={item?.id ?? 'new'} tripId={tripId} item={item} onCancel={async () => { await onChange(); close() }}
+    <ItemForm key={item?.id ?? fromIdea?.id ?? 'new'} tripId={tripId} item={item} idea={item ? null : fromIdea} onCancel={async () => { await onChange(); close() }}
       people={people} joining={joining(item).map(p => p.id)} hasCosts={!!item && costsOf(item).length > 0}
-      onSaved={async () => { await onChange(); close() }} />
+      onSaved={async id => {
+        // A planned idea leaves the voting list.
+        if (!item && fromIdea) {
+          const { error } = await supabase.from('votes').update({ item_id: id }).eq('id', fromIdea.id)
+          if (error) console.error('Link idea error:', error)
+        }
+        await onChange(); close()
+      }} />
   )
 
   return (
     <>
       {editing === 'new'
         ? form()
+        : editing === 'idea' ? <IdeaForm tripId={tripId} onCancel={close} onSaved={async () => { await onChange(); close() }} />
         : (
-          <div style={{display:'flex',alignItems:'center',gap:20,marginBottom:16}}>
+          <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:'4px 20px',marginBottom:16}}>
             <button style={btnStyle} onClick={() => setEditing('new')}>Add to itinerary</button>
+            {ideas && <button style={linkBtnStyle} onClick={() => setEditing('idea')}>Suggest an idea</button>}
             {forCalendar.length > 0 && !showCalendar && <button style={linkBtnStyle} onClick={() => setShowCalendar(true)}>Add to calendar</button>}
           </div>
         )}
       {showCalendar && forCalendar.length > 0 && <AddToCalendar tripId={tripId} items={forCalendar} onClose={() => setShowCalendar(false)} />}
+      {ideas && editing !== 'new' && (
+        <Ideas userId={userId} isOrganizer={isOrganizer} ideas={ideas} people={people} onChange={onChange}
+          onPlan={idea => { setFromIdea(idea); setEditing('new') }} />
+      )}
       {!items.length && editing !== 'new' && <div style={{...cardStyle,color:'#666'}}>Nothing planned yet.</div>}
       {groupByDay(items).map(({ date, items: dayItems }) => (
         <section key={date ?? 'none'}>
           <h2 style={{fontSize:16,margin:'20px 0 10px'}}>{date ? formatDay(date) : 'Date not set'}</h2>
-          {dayItems.map(item => editing !== 'new' && editing?.id === item.id
+          {dayItems.map(item => typeof editing === 'object' && editing?.id === item.id
             ? form(item)
             : (
               <ItemCard key={item.id} item={item} currency={currency} onEdit={() => setEditing(item)}
@@ -93,17 +109,17 @@ function ItemCard({ item, currency, joining, cost, onEdit, onAddCost }: {
   )
 }
 
-function ItemForm({ tripId, item, people, joining, hasCosts, onCancel, onSaved }: {
-  tripId: string; item?: Item; people: Person[]; joining: string[]; hasCosts: boolean
-  onCancel: () => void; onSaved: () => Promise<void>
+function ItemForm({ tripId, item, idea, people, joining, hasCosts, onCancel, onSaved }: {
+  tripId: string; item?: Item; idea: Idea | null; people: Person[]; joining: string[]; hasCosts: boolean
+  onCancel: () => void; onSaved: (id: string) => Promise<void>
 }) {
-  const [title, setTitle]               = useState(item?.title ?? '')
+  const [title, setTitle]               = useState(item?.title ?? idea?.title ?? '')
   const [date, setDate]                 = useState(item?.item_date ?? '')
   const [start, setStart]               = useState(item?.start_time?.slice(0, 5) ?? '')
   const [end, setEnd]                   = useState(item?.end_time?.slice(0, 5) ?? '')
   const [location, setLocation]         = useState(item?.location ?? '')
   const [confirmation, setConfirmation] = useState(item?.confirmation ?? '')
-  const [notes, setNotes]               = useState(item?.sub ?? '')
+  const [notes, setNotes]               = useState(item?.sub ?? idea?.meta ?? '')
   const [going, setGoing]               = useState(joining)
   const [savedId, setSavedId]           = useState(item?.id) // so a retry never adds the item twice
   const [error, setError]               = useState('')
@@ -146,7 +162,7 @@ function ItemForm({ tripId, item, people, joining, hasCosts, onCancel, onSaved }
         return
       }
     }
-    await onSaved()
+    await onSaved(id)
   }
 
   const handleDelete = async () => {
@@ -159,7 +175,7 @@ function ItemForm({ tripId, item, people, joining, hasCosts, onCancel, onSaved }
       setSaving(false)
       return
     }
-    await onSaved()
+    await onSaved(item.id)
   }
 
   return (
