@@ -1,7 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
-import { formatCents, getDebts, toCents, type Debt, type Expense, type Settlement } from '@/lib/money'
+import PayButtons from '@/components/PayButtons'
+import { centsToText, formatCents, getBalances, getPaybacks, toCents, type Balance, type Expense, type Payback, type Settlement } from '@/lib/money'
 import { btnStyle, cardStyle, errorStyle, linkBtnStyle, mutedStyle } from '@/lib/styles'
 
 type Props = {
@@ -15,12 +16,15 @@ export default function Balances({ tripId, userId, expenses, settlements, nameOf
   const [error, setError] = useState('')
   if (!expenses.length && !settlements.length) return null
 
-  const debts = getDebts(expenses, settlements)
+  const balances = getBalances(expenses, settlements)
+  const debts = getPaybacks(balances)
+  const netOf = (id: string) => centsToText(balances.find(b => b.id === id)?.net ?? 0)
 
-  const markPaid = async (debt: Debt) => {
+  const markPaid = async (debt: Payback) => {
     setBusy(true); setError('')
-    const { error } = await supabase.rpc('mark_debt_paid', {
-      for_trip: tripId, debtor: debt.from, creditor: debt.to, expected: (debt.cents / 100).toFixed(2),
+    const { error } = await supabase.rpc('record_payback', {
+      for_trip: tripId, debtor: debt.from, creditor: debt.to, payback: centsToText(debt.cents),
+      debtor_balance: netOf(debt.from), creditor_balance: netOf(debt.to),
     })
     if (error) {
       console.error('Mark paid error:', error)
@@ -53,16 +57,18 @@ export default function Balances({ tripId, userId, expenses, settlements, nameOf
               <button style={{...btnStyle,padding:'10px 14px',flexShrink:0}} disabled={busy} onClick={() => markPaid(debt)}>Mark as paid</button>
             )}
           </div>
-          <details style={{marginTop:6,fontSize:14,color:'#666'}}>
-            <summary style={{cursor:'pointer',padding:'4px 0'}}>What it&apos;s for</summary>
-            {debt.lines.map((line, i) => (
-              <div key={i} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'3px 0'}}>
-                <span>{line.label}</span><span>{formatCents(line.cents)}</span>
-              </div>
-            ))}
-          </details>
+          {debt.from === userId && <PayButtons to={debt.to} cents={debt.cents} />}
         </div>
       ))}
+      {balances.length > 0 && (
+        <details style={{marginTop:12,fontSize:14,color:'#666'}}>
+          <summary style={{cursor:'pointer',padding:'4px 0'}}>How this was worked out</summary>
+          {balances.map(b => <BalanceLines key={b.id} balance={b} name={b.id === userId ? 'You' : nameOf(b.id)} isYou={b.id === userId} />)}
+          {debts.length > 0 && balances.length > 2 && (
+            <p style={{...mutedStyle,fontSize:13,marginTop:10}}>To keep payments few, you may pay someone who didn&apos;t cover your expense. Everyone still ends up even.</p>
+          )}
+        </details>
+      )}
       {settlements.length > 0 && (
         <>
           <h3 style={{fontSize:14,margin:'16px 0 4px'}}>Paid back</h3>
@@ -81,8 +87,25 @@ export default function Balances({ tripId, userId, expenses, settlements, nameOf
   )
 }
 
+// ── COMPONENTS ──
+function BalanceLines({ balance, name, isYou }: { balance: Balance; name: string; isYou: boolean }) {
+  const { paid, share, sent, received, net } = balance
+  const result = net > 0 ? `${isYou ? 'are' : 'is'} owed` : net < 0 ? `${isYou ? 'owe' : 'owes'}` : `${isYou ? 'are' : 'is'} even`
+  const lines = [['Paid for expenses', paid], ['Share of expenses', -share], ['Paid back', sent], ['Got back', -received]] as const
+  return (
+    <div style={{padding:'8px 0'}}>
+      <strong style={{color:'#444'}}>{name} {result}{net !== 0 && ` ${formatCents(Math.abs(net))}`}</strong>
+      {lines.filter(([, cents]) => cents !== 0).map(([label, cents]) => (
+        <div key={label} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'2px 0'}}>
+          <span>{label}</span><span>{formatCents(cents)}</span>
+        </div>
+      ))}
+    </div>
+  )
+}
+
 // ── HELPERS ──
-function debtSentence(debt: Debt, userId: string, nameOf: Props['nameOf']) {
+function debtSentence(debt: Payback, userId: string, nameOf: Props['nameOf']) {
   if (debt.from === userId) return `You owe ${nameOf(debt.to)}`
   if (debt.to === userId) return `${nameOf(debt.from)} owes you`
   return `${nameOf(debt.from)} owes ${nameOf(debt.to)}`

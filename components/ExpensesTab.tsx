@@ -2,7 +2,7 @@
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import Balances from '@/components/Balances'
-import { formatCents, parseCents, splitEqually, toCents, type Expense, type Settlement } from '@/lib/money'
+import { centsToText, formatCents, parseCents, splitEqually, toCents, type Expense, type Settlement } from '@/lib/money'
 import { btnStyle, cardStyle, errorStyle, inputStyle, labelStyle, linkBtnStyle, mutedStyle } from '@/lib/styles'
 
 // ── TYPES ──
@@ -184,6 +184,4 @@ function ExpenseForm({ tripId, userId, people, expense, onCancel, onSaved }: {
 }
 
 // ── HELPERS ──
-const centsToText = (cents: number) => (cents / 100).toFixed(2)
-
 const isEqualSplit = (cents: number[]) => Math.max(...cents) - Math.min(...cents) <= 1

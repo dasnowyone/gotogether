@@ -15,7 +15,6 @@ type Trip = { id: string; name: string; destination: string; dates: string | nul
 // ── SCREEN ──
 export default function TripsPage() {
   const user = useUser()
-  const router = useRouter()
   const [trips, setTrips]         = useState<Trip[] | null>(null)
   const [loadError, setLoadError] = useState(false)
   const [showForm, setShowForm]   = useState(false)
@@ -36,11 +35,6 @@ export default function TripsPage() {
     return () => { active = false }
   }, [user])
 
-  const signOut = async () => {
-    await supabase.auth.signOut({ scope: 'local' }) // this device only
-    router.replace('/login')
-  }
-
   return (
     <main style={pageStyle}>
       <div style={columnStyle}>
@@ -48,7 +42,7 @@ export default function TripsPage() {
           <div style={{fontFamily:'Georgia,serif',fontSize:24}}>Go<em style={{color:'#1a9e7a'}}>Together</em></div>
           <div style={{display:'flex',alignItems:'center',gap:20}}>
             {user && <UpdatesLink />}
-            <button style={linkBtnStyle} onClick={signOut}>Sign out</button>
+            <Link href="/profile" style={{color:'#1a9e7a',fontSize:14,fontWeight:600,textDecoration:'none'}}>Profile</Link>
           </div>
         </div>
         <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',margin:'20px 0 16px'}}>
