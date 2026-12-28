@@ -38,10 +38,10 @@ export default function ChecklistTab({ tripId, userId, items, people, onChange }
 
   const row = (item: ChecklistItem) => editing === item.id ? (
     <ItemForm key={item.id} item={item} people={people} userId={userId} busy={busy} onCancel={() => setEditing(null)}
-      onSave={async fields => { if (await run(table().update(fields).eq('id', item.id).select('id'), deleted)) setEditing(null) }}
+      onSave={async fields => { if (await run(table().update(fields).eq('id', item.id).select('id'), deleted)) setEditing(now => now === item.id ? null : now) }}
       onDelete={async () => {
         if (!window.confirm(`Delete "${item.title}" for everyone?`)) return
-        if (await run(table().delete().eq('id', item.id).select('id'), deleted)) setEditing(null)
+        if (await run(table().delete().eq('id', item.id).select('id'), deleted)) setEditing(now => now === item.id ? null : now)
       }} />
   ) : (
     <div key={item.id} style={{...cardStyle,padding:'14px 20px',display:'flex',alignItems:'center',gap:14}}>

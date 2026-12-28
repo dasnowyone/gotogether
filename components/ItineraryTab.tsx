@@ -38,13 +38,14 @@ export default function ItineraryTab({ tripId, userId, currency, items, itemPeop
   const forCalendar = items.filter(i => i.item_date && joining(i).some(p => p.id === userId))
   const costsOf = (item: Item) => expenses.filter(e => e.itinerary_item_id === item.id)
 
-  const close = () => { setEditing(null); setFromIdea(null) }
+  // Closes only the form it was called for, so one opened while another was saving stays open.
+  const close = (form: typeof editing) => setEditing(now => now === form ? null : now)
   // The plan being edited stays put, so its form isn't lost if someone else moves or deletes it.
   const open = typeof editing === 'object' ? editing : null
   const shown = !open ? items : items.some(i => i.id === open.id) ? items.map(i => i.id === open.id ? open : i) : [...items, open]
 
   const form = (item?: Item) => (
-    <ItemForm key={item?.id ?? fromIdea?.id ?? 'new'} tripId={tripId} item={item} idea={item ? null : fromIdea} onCancel={async () => { await onChange(); close() }}
+    <ItemForm key={item?.id ?? fromIdea?.id ?? 'new'} tripId={tripId} item={item} idea={item ? null : fromIdea} onCancel={() => { close(item ?? 'new'); onChange() }}
       people={people} joining={joining(item).map(p => p.id)} hasCosts={!!item && costsOf(item).length > 0}
       onSaved={async id => {
         // A planned idea leaves the voting list.
@@ -52,7 +53,7 @@ export default function ItineraryTab({ tripId, userId, currency, items, itemPeop
           const { error } = await supabase.from('votes').update({ item_id: id }).eq('id', fromIdea.id)
           if (error) console.error('Link idea error:', error)
         }
-        await onChange(); close()
+        await onChange(); close(item ?? 'new')
       }} />
   )
 
@@ -60,10 +61,10 @@ export default function ItineraryTab({ tripId, userId, currency, items, itemPeop
     <>
       {editing === 'new'
         ? form()
-        : editing === 'idea' ? <IdeaForm tripId={tripId} onCancel={close} onSaved={async () => { await onChange(); close() }} />
+        : editing === 'idea' ? <IdeaForm tripId={tripId} onCancel={() => close('idea')} onSaved={async () => { await onChange(); close('idea') }} />
         : (
           <div style={{display:'flex',alignItems:'center',flexWrap:'wrap',gap:'4px 20px',marginBottom:16}}>
-            <button style={btnStyle} onClick={() => setEditing('new')}>Add to itinerary</button>
+            <button style={btnStyle} onClick={() => { setFromIdea(null); setEditing('new') }}>Add to itinerary</button>
             {ideas && <button style={linkBtnStyle} onClick={() => setEditing('idea')}>Suggest an idea</button>}
             {forCalendar.length > 0 && !showCalendar && <button style={linkBtnStyle} onClick={() => setShowCalendar(true)}>Add to calendar</button>}
           </div>

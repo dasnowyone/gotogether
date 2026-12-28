@@ -24,10 +24,11 @@ export default function ExpensesTab({ tripId, currency, tripCreator, userId, peo
 
   const nameOf = (id: string | null) => people.find(p => p.id === id)?.name ?? 'Someone'
   const itemTitle = (id?: string | null) => items.find(i => i.id === id)?.title
-  const close = () => { setEditing(null); setFromItem(null) }
+  // Closes only the form it was called for, so one opened while another was saving stays open.
+  const close = (form: string) => setEditing(now => now === form ? null : now)
   const form = (expense?: Expense) => (
     <ExpenseForm key={expense?.id ?? 'new'} tripId={tripId} currency={currency} userId={userId} people={people} expense={expense} draft={expense ? null : fromItem}
-      onCancel={close} onSaved={async () => { await onChange(); close() }} />
+      onCancel={() => close(expense?.id ?? 'new')} onSaved={async () => { await onChange(); close(expense?.id ?? 'new') }} />
   )
 
   return (
@@ -36,7 +37,7 @@ export default function ExpensesTab({ tripId, currency, tripCreator, userId, peo
       <Budget tripId={tripId} currency={currency} userId={userId} expenses={expenses} />
       {editing === 'new'
         ? form()
-        : <button style={{...btnStyle,margin:'4px 0 16px'}} onClick={() => setEditing('new')}>Add expense</button>}
+        : <button style={{...btnStyle,margin:'4px 0 16px'}} onClick={() => { setFromItem(null); setEditing('new') }}>Add expense</button>}
       {!expenses.length && editing !== 'new' && (
         <div style={{...cardStyle,color:'#666'}}>
           <p style={{margin:0}}>No expenses yet.</p>
