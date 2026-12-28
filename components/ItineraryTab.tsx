@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import AddToCalendar from '@/components/AddToCalendar'
 import type { ExpenseDraft } from '@/components/ExpensesTab'
 import { formatDay, formatTimes } from '@/lib/dates'
 import { formatCents, toCents, type Expense } from '@/lib/money'
@@ -17,19 +18,21 @@ export const ITEM_FIELDS = 'id, section, title, sub, item_date, start_time, end_
 export type ItemPerson = { item_id: string; user_id: string }
 type Person = { id: string; name: string }
 type Props = {
-  tripId: string; currency: string; items: Item[]; itemPeople: ItemPerson[]; people: Person[]; expenses: Expense[]
+  tripId: string; userId: string; currency: string; items: Item[]; itemPeople: ItemPerson[]; people: Person[]; expenses: Expense[]
   onChange: () => Promise<void>; onAddCost: (draft: ExpenseDraft) => void
 }
 
 // ── SCREEN ──
-export default function ItineraryTab({ tripId, currency, items, itemPeople, people, expenses, onChange, onAddCost }: Props) {
+export default function ItineraryTab({ tripId, userId, currency, items, itemPeople, people, expenses, onChange, onAddCost }: Props) {
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
+  const [showCalendar, setShowCalendar] = useState(false)
 
   // Nobody chosen for an item means everyone is joining.
   const joining = (item?: Item) => {
     const chosen = people.filter(p => itemPeople.some(x => x.item_id === item?.id && x.user_id === p.id))
     return chosen.length ? chosen : people
   }
+  const forCalendar = items.filter(i => i.item_date && joining(i).some(p => p.id === userId))
   const costsOf = (item: Item) => expenses.filter(e => e.itinerary_item_id === item.id)
 
   const close = () => setEditing(null)
@@ -43,7 +46,13 @@ export default function ItineraryTab({ tripId, currency, items, itemPeople, peop
     <>
       {editing === 'new'
         ? form()
-        : <button style={{...btnStyle,marginBottom:16}} onClick={() => setEditing('new')}>Add to itinerary</button>}
+        : (
+          <div style={{display:'flex',alignItems:'center',gap:20,marginBottom:16}}>
+            <button style={btnStyle} onClick={() => setEditing('new')}>Add to itinerary</button>
+            {forCalendar.length > 0 && !showCalendar && <button style={linkBtnStyle} onClick={() => setShowCalendar(true)}>Add to calendar</button>}
+          </div>
+        )}
+      {showCalendar && forCalendar.length > 0 && <AddToCalendar tripId={tripId} items={forCalendar} onClose={() => setShowCalendar(false)} />}
       {!items.length && editing !== 'new' && <div style={{...cardStyle,color:'#666'}}>Nothing planned yet.</div>}
       {groupByDay(items).map(({ date, items: dayItems }) => (
         <section key={date ?? 'none'}>

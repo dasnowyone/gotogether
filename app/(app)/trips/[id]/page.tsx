@@ -101,7 +101,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
                 items={data.items} itemPeople={data.itemPeople} onChange={load} />
             )}
             {tab === 'Itinerary' && (
-              <ItineraryTab tripId={data.trip.id} currency={data.trip.currency ?? DEFAULT_CURRENCY} items={data.items} itemPeople={data.itemPeople} people={data.members.map(toPerson)}
+              <ItineraryTab tripId={data.trip.id} userId={user.id} currency={data.trip.currency ?? DEFAULT_CURRENCY} items={data.items} itemPeople={data.itemPeople} people={data.members.map(toPerson)}
                 expenses={data.expenses} onChange={load} onAddCost={draft => { setCostFor(draft); setTab('Expenses') }} />
             )}
             {tab === 'Expenses' && (
