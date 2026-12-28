@@ -39,6 +39,10 @@ These run server-side and use a **service-role** Supabase client to bypass RLS f
 ### Trip domain model (`supabase/schema.sql`)
 `trips` → `trip_members` (membership, role, expense balances) → `itinerary_items` (sectioned: `arrival`/`day`/`departure`), `expenses` (with `splits`), `votes` + `vote_responses`, `invites` (token-based), `notifications`, `reminder_settings`. Read this file before touching any data-access code.
 
+## Phone app (`mobile/`)
+
+The product is moving to a real iPhone and Android app in `mobile/`, built with Expo (React Native) with its own `package.json`. It talks to Supabase directly, so row-level security decides what it can do. The web app stays until the phone app replaces it. The money, date, currency and recap logic is copied from `lib/` to `mobile/lib/`, so make fixes in both. See `mobile/README.md`.
+
 ## Conventions & gotchas
 
 - **Path alias:** `@/*` maps to the repo root (`@/lib/supabase`, etc.).
