@@ -1,4 +1,5 @@
 import { Text, View } from 'react-native'
+import InvitePeople from '@/components/InvitePeople'
 import { Card, Muted, Page } from '@/components/ui'
 import { boldStyle } from '@/lib/styles'
 import { useTrip } from '@/lib/trip'
@@ -8,6 +9,7 @@ export default function Members() {
   const { trip, people, userId, reload } = useTrip()
   return (
     <Page onRefresh={reload}>
+      <InvitePeople />
       {people.map(person => (
         <Card key={person.id}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>

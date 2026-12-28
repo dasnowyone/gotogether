@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { View } from 'react-native'
+import DeleteAccount from '@/components/DeleteAccount'
 import { Card, ErrorText, Field, FormEnd, Heading, LinkButton, Muted, Page } from '@/components/ui'
 import { PAY_SERVICES, cleanPayName, type PayNames } from '@/lib/payLinks'
 import { useUserId } from '@/lib/session'
@@ -15,6 +16,7 @@ export default function Profile() {
   const [error, setError]   = useState('')
   const [saved, setSaved]   = useState(false)
   const [saving, setSaving] = useState(false)
+  const [deleting, setDeleting] = useState(false)
 
   // ── DATA ──
   const load = useCallback(async () => {
@@ -61,7 +63,11 @@ export default function Profile() {
           <FormEnd error={error} saving={saving} onSave={save} />
         </Card>
       )}
-      <View style={{ alignItems: 'center' }}><LinkButton title="Sign out" danger onPress={() => supabase.auth.signOut({ scope: 'local' })} /></View>
+      <View style={{ alignItems: 'center', gap: 6 }}>
+        <LinkButton title="Sign out" onPress={() => supabase.auth.signOut({ scope: 'local' })} />
+        <LinkButton title="Delete account" danger onPress={() => setDeleting(true)} />
+      </View>
+      {deleting && <DeleteAccount onClose={() => setDeleting(false)} />}
     </Page>
   )
 }

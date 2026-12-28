@@ -1,11 +1,12 @@
 import { Stack, useFocusEffect, useRouter } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Logo } from '@/components/AuthPage'
 import DateField from '@/components/DateField'
 import { Button, Card, ErrorText, Field, FormEnd, LinkButton, Muted, Page, Select, Sheet } from '@/components/ui'
 import { DEFAULT_CURRENCY, TRIP_CURRENCIES } from '@/lib/currency'
 import { checkDates, formatRange, tripProgress, type TripDates } from '@/lib/dates'
+import { takeInvite } from '@/lib/invites'
 import { addReminders } from '@/lib/reminders'
 import { useUserId } from '@/lib/session'
 import { boldStyle, cardStyle } from '@/lib/styles'
@@ -35,6 +36,8 @@ export default function Trips() {
     setUnread(count ?? 0)
   }, [])
   useFocusEffect(useCallback(() => { load() }, [load]))
+  // Someone who opened an invite and then signed in goes back to it.
+  useEffect(() => { takeInvite().then(code => { if (code) router.push({ pathname: '/join', params: { code } }) }) }, [router])
   useActive(load)
 
   return (
@@ -51,7 +54,7 @@ export default function Trips() {
       <Page onRefresh={load}>
         <ErrorText>{error}</ErrorText>
         {!trips && !error && <Muted>Loading...</Muted>}
-        {trips?.length === 0 && <Card><Text style={boldStyle}>No trips yet</Text><Muted>Create one to start planning.</Muted></Card>}
+        {trips?.length === 0 && <Card><Text style={boldStyle}>No trips yet</Text><Muted>Create one, or join with an invite from a friend.</Muted></Card>}
         {trips?.map(trip => (
           <Pressable key={trip.id} accessibilityRole="button" accessibilityLabel={trip.name} onPress={() => router.push(`/trips/${trip.id}`)}
             style={({ pressed }) => [cardStyle, pressed && { opacity: 0.7 }]}>
@@ -60,7 +63,10 @@ export default function Trips() {
             {tripProgress(trip, now) && <Muted small tone="#14785c">{tripProgress(trip, now)}</Muted>}
           </Pressable>
         ))}
-        <View style={{ marginTop: 8 }}><Button title="New trip" onPress={() => setAdding(true)} /></View>
+        <View style={{ marginTop: 8, gap: 10 }}>
+          <Button title="New trip" onPress={() => setAdding(true)} />
+          <Button title="Join a trip" outline onPress={() => router.push('/join')} />
+        </View>
       </Page>
       {adding && <NewTrip onClose={() => setAdding(false)} />}
     </>

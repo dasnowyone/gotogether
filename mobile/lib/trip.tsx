@@ -11,7 +11,7 @@ type Status = 'loading' | 'ready' | 'missing' | 'error'
 type TripContext = TripData & {
   userId: string; isOrganizer: boolean; reload: () => Promise<void>; nameOf: (id: string | null) => string
 }
-type Member = { user_id: string; color: string | null; profiles: { name: string | null } | null }
+type Member = { user_id: string; color: string | null; profiles: { name: string | null; former: boolean } | null }
 
 // ── ONE TRIP, SHARED BY ITS TABS ──
 const Context = createContext<TripContext | null>(null)
@@ -39,17 +39,18 @@ export function TripProvider({ id, children }: { id: string; children: (status: 
         .eq('trip_id', id).order('created_at', { ascending: false }).returns<Expense[]>(),
       supabase.from('settlements').select('id, from_user, to_user, amount, created_at').eq('trip_id', id)
         .order('created_at', { ascending: false }).returns<Settlement[]>(),
-      supabase.from('trip_members').select('user_id, color, profiles(name)').eq('trip_id', id).order('joined_at').returns<Member[]>(),
+      supabase.from('trip_members').select('user_id, color, profiles(name, former)').eq('trip_id', id).order('joined_at').returns<Member[]>(),
     ])
     // 22P02 = the id in the link isn't a valid trip id
     if (trip.error?.code === '22P02' || (!trip.error && !trip.data)) { setStatus('missing'); return }
     // A failed refresh keeps the last loaded trip on screen.
     const failed = [trip, items, itemPeople, checklist, ideas, expenses, settlements, members].find(r => r.error)
     if (failed) { console.error('Trip error:', failed.error); setStatus(s => s === 'ready' ? s : 'error'); return }
+    const everyone = members.data!.map(m => ({ id: m.user_id, name: m.profiles?.name || 'Unnamed member', color: m.color || '#1a9e7a', former: !!m.profiles?.former }))
     setData({
       trip: { ...trip.data!, currency: trip.data!.currency ?? DEFAULT_CURRENCY },
       items: items.data!, itemPeople: itemPeople.data!, checklist: checklist.data!, ideas: ideas.data!, expenses: expenses.data!, settlements: settlements.data!,
-      people: members.data!.map(m => ({ id: m.user_id, name: m.profiles?.name || 'Unnamed member', color: m.color || '#1a9e7a' })),
+      everyone, people: everyone.filter(p => !p.former),
     })
     setStatus('ready')
   }, [id])
@@ -60,7 +61,7 @@ export function TripProvider({ id, children }: { id: string; children: (status: 
   const value = data && {
     ...data, userId, reload,
     isOrganizer: data.trip.created_by === userId,
-    nameOf: (person: string | null) => data.people.find(p => p.id === person)?.name ?? 'Someone',
+    nameOf: (person: string | null) => data.everyone.find(p => p.id === person)?.name ?? 'Someone',
   }
   return <Context.Provider value={value}>{children(status, data?.trip.name ?? '')}</Context.Provider>
 }

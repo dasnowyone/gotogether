@@ -2,7 +2,7 @@ import type { Settlement, Expense } from '@/lib/money'
 import type { TripDates } from '@/lib/dates'
 
 // ── TYPES ──
-export type Person = { id: string; name: string; color: string }
+export type Person = { id: string; name: string; color: string; former: boolean }
 export type Trip = { id: string; name: string; destination: string; dates: string | null; created_by: string | null; currency: string } & TripDates
 export type Item = {
   id: string; section: string; title: string; sub: string | null
@@ -17,5 +17,7 @@ export type Idea = {
 }
 export type TripData = {
   trip: Trip; items: Item[]; itemPeople: ItemPerson[]; checklist: ChecklistItem[]; ideas: Idea[]
-  expenses: Expense[]; settlements: Settlement[]; people: Person[]
+  expenses: Expense[]; settlements: Settlement[]; 
+  people: Person[]   // everyone on the trip now
+  everyone: Person[] // also stand-ins for people who deleted their account, whose costs remain
 }

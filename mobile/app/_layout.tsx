@@ -1,4 +1,4 @@
-import { Stack } from 'expo-router'
+import { Stack, useGlobalSearchParams, usePathname, useRouter } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
@@ -23,9 +23,15 @@ export default function Layout() {
 }
 
 // ── SCREENS ──
-// Signed-out people can only reach sign in and sign up.
+// Signed-out people can only reach sign in, sign up and an invite.
 function Screens() {
   const session = useSession()
+  const router = useRouter()
+  const { code, token } = useGlobalSearchParams<{ code?: string; token?: string }>()
+  const path = usePathname()
+  const signedOut = session === null
+  // Signed out means the sign-in page, unless they just opened an invite link.
+  useEffect(() => { if (signedOut && !code && !token && path !== '/signup') router.replace('/login') }, [signedOut])
   useEffect(() => { if (session !== undefined) SplashScreen.hideAsync() }, [session])
   if (session === undefined) return null
 
@@ -41,6 +47,7 @@ function Screens() {
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="signup" options={{ headerShown: false }} />
       </Stack.Protected>
+      <Stack.Screen name="join" options={{ title: 'Join a trip' }} />
     </Stack>
   )
 }

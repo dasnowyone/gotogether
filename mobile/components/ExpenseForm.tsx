@@ -13,9 +13,11 @@ type Props = { expense?: Expense; draft?: { itemId: string; name: string; people
 
 // ── EXPENSE FORM ──
 export default function ExpenseForm({ expense, draft, onClose }: Props) {
-  const { trip, people, userId, reload } = useTrip()
+  const { trip, everyone, userId, reload } = useTrip()
   const { currency } = trip
   const saved = new Map(expense?.expense_splits.map(s => [s.user_id, toCents(s.amount)]))
+  // Someone who deleted their account stays only in the expenses they were already part of.
+  const people = everyone.filter(p => !p.former || saved.has(p.id) || expense?.paid_by === p.id)
   const wasEqual = !saved.size || isEqualSplit(Array.from(saved.values()))
 
   const [name, setName]         = useState(expense?.name ?? draft?.name ?? '')

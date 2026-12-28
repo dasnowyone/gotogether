@@ -27,7 +27,10 @@ export default function Login() {
       <Field label="Email" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoCorrect={false} autoComplete="email" textContentType="username" />
       <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="current-password" textContentType="password" returnKeyType="go" onSubmitEditing={signIn} />
       <FormEnd error={error} saving={busy} title="Sign in" busyTitle="Signing in..." onSave={signIn} />
-      <View style={{ alignItems: 'center', marginTop: 10 }}><LinkButton title="Create an account" onPress={() => router.replace('/signup')} /></View>
+      <View style={{ alignItems: 'center', marginTop: 10 }}>
+        <LinkButton title="Create an account" onPress={() => router.replace('/signup')} />
+        <LinkButton title="I have an invite" onPress={() => router.push('/join')} />
+      </View>
     </AuthPage>
   )
 }
