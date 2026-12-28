@@ -39,6 +39,10 @@ export default function ItineraryTab({ tripId, userId, currency, items, itemPeop
   const costsOf = (item: Item) => expenses.filter(e => e.itinerary_item_id === item.id)
 
   const close = () => { setEditing(null); setFromIdea(null) }
+  // The plan being edited stays put, so its form isn't lost if someone else moves or deletes it.
+  const open = typeof editing === 'object' ? editing : null
+  const shown = !open ? items : items.some(i => i.id === open.id) ? items.map(i => i.id === open.id ? open : i) : [...items, open]
+
   const form = (item?: Item) => (
     <ItemForm key={item?.id ?? fromIdea?.id ?? 'new'} tripId={tripId} item={item} idea={item ? null : fromIdea} onCancel={async () => { await onChange(); close() }}
       people={people} joining={joining(item).map(p => p.id)} hasCosts={!!item && costsOf(item).length > 0}
@@ -69,11 +73,11 @@ export default function ItineraryTab({ tripId, userId, currency, items, itemPeop
         <Ideas userId={userId} isOrganizer={isOrganizer} ideas={ideas} people={people} onChange={onChange}
           onPlan={idea => { setFromIdea(idea); setEditing('new') }} />
       )}
-      {!items.length && editing !== 'new' && <div style={{...cardStyle,color:'#666'}}>Nothing planned yet.</div>}
-      {groupByDay(items).map(({ date, items: dayItems }) => (
+      {!shown.length && editing !== 'new' && <div style={{...cardStyle,color:'#666'}}>Nothing planned yet.</div>}
+      {groupByDay(shown).map(({ date, items: dayItems }) => (
         <section key={date ?? 'none'}>
           <h2 style={{fontSize:16,margin:'20px 0 10px'}}>{date ? formatDay(date) : 'Date not set'}</h2>
-          {dayItems.map(item => typeof editing === 'object' && editing?.id === item.id
+          {dayItems.map(item => open?.id === item.id
             ? form(item)
             : (
               <ItemCard key={item.id} item={item} currency={currency} onEdit={() => setEditing(item)}
@@ -230,8 +234,8 @@ function ItemForm({ tripId, item, idea, people, joining, hasCosts, onCancel, onS
 function groupByDay(items: Item[]) {
   const days: { date: string | null; items: Item[] }[] = []
   for (const item of items) {
-    const last = days[days.length - 1]
-    if (last && last.date === item.item_date) last.items.push(item)
+    const day = days.find(d => d.date === item.item_date)
+    if (day) day.items.push(item)
     else days.push({ date: item.item_date, items: [item] })
   }
   return days

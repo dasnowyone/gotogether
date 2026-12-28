@@ -7,11 +7,13 @@ import ChecklistTab, { type ChecklistItem } from '@/components/ChecklistTab'
 import ExpensesTab, { type ExpenseDraft } from '@/components/ExpensesTab'
 import type { Idea } from '@/components/Ideas'
 import ItineraryTab, { ITEM_FIELDS, type Item, type ItemPerson } from '@/components/ItineraryTab'
+import Recap from '@/components/Recap'
 import TodayTab from '@/components/TodayTab'
 import UpdatesLink from '@/components/UpdatesLink'
 import { useNow } from '@/lib/useNow'
 import { useUser } from '@/lib/useUser'
 import { isTripTime, tripProgress, type TripDates } from '@/lib/dates'
+import { canRecap, recapText } from '@/lib/recap'
 import { DEFAULT_CURRENCY } from '@/lib/currency'
 import type { Expense, Settlement } from '@/lib/money'
 import { pageStyle, columnStyle, cardStyle, linkBtnStyle, mutedStyle, errorStyle } from '@/lib/styles'
@@ -105,7 +107,10 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
             </nav>
             {tab === 'Today' && (
               <TodayTab trip={data.trip} isOrganizer={data.trip.created_by === user.id} userId={user.id} now={now}
-                items={data.items} itemPeople={data.itemPeople} onChange={load} />
+                items={data.items} itemPeople={data.itemPeople} onChange={load}
+                recap={canRecap(data.trip, data.items, data.expenses, now) && (
+                  <Recap makeText={() => recapText(data.trip, data.items, data.expenses, data.members.map(m => toPerson(m).name), now)} />
+                )} />
             )}
             {tab === 'Itinerary' && (
               <ItineraryTab tripId={data.trip.id} userId={user.id} currency={data.trip.currency ?? DEFAULT_CURRENCY} items={data.items} itemPeople={data.itemPeople} people={data.members.map(toPerson)}

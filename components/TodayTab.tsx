@@ -1,5 +1,5 @@
 'use client'
-import { useState } from 'react'
+import { useState, type ReactNode } from 'react'
 import { supabase } from '@/lib/supabase'
 import DateFields from '@/components/DateFields'
 import ReminderSettings from '@/components/ReminderSettings'
@@ -9,11 +9,11 @@ import { btnStyle, cardStyle, errorStyle, linkBtnStyle, mutedStyle } from '@/lib
 
 type Props = {
   trip: TripDates & { id: string }; isOrganizer: boolean; userId: string; now: Date
-  items: Item[]; itemPeople: ItemPerson[]; onChange: () => Promise<void>
+  items: Item[]; itemPeople: ItemPerson[]; onChange: () => Promise<void>; recap: ReactNode
 }
 
 // ── SCREEN ──
-export default function TodayTab({ trip, isOrganizer, userId, now, items, itemPeople, onChange }: Props) {
+export default function TodayTab({ trip, isOrganizer, userId, now, items, itemPeople, onChange, recap }: Props) {
   const [editing, setEditing] = useState(false)
   const progress = tripProgress(trip, now)
 
@@ -49,6 +49,7 @@ export default function TodayTab({ trip, isOrganizer, userId, now, items, itemPe
         </>
       )}
       {!plan.now.length && !plan.next && !plan.rest.length && <div style={{...cardStyle,color:'#666'}}>Nothing coming up. Add plans with a date under Itinerary.</div>}
+      {recap}
       <ReminderSettings tripId={trip.id} userId={userId} />
     </>
   )
