@@ -17,8 +17,13 @@ export default function SignupPage() {
   useEffect(() => setQuery(window.location.search), [])
 
   const handleSignup = async () => {
+    if (!name.trim()) { setError('Add your name so your group knows who you are.'); return }
     setLoading(true); setError('')
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { data: { name: name.trim() } } })
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: { data: { name: name.trim() }, emailRedirectTo: `${window.location.origin}/login${window.location.search}` },
+    })
     if (error) { setError(error.message); setLoading(false); return }
     if (!data.session) {
       // Supabase is set to confirm emails first. The profile is finished at first sign-in.

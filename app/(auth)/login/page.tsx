@@ -14,6 +14,15 @@ export default function LoginPage() {
 
   useEffect(() => setQuery(window.location.search), [])
 
+  // Already signed in, including just after confirming an email: skip the form.
+  useEffect(() => {
+    supabase.auth.getSession().then(async ({ data }) => {
+      if (!data.session) return
+      await ensureProfile(data.session.user)
+      router.replace(nextPath())
+    })
+  }, [router])
+
   const handleLogin = async () => {
     setLoading(true); setError('')
     const { data, error } = await supabase.auth.signInWithPassword({ email, password })

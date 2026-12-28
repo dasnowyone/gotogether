@@ -37,7 +37,7 @@ export default function TripsPage() {
   }, [user])
 
   const signOut = async () => {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' }) // this device only
     router.replace('/login')
   }
 
