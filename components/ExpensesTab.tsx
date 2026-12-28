@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react'
 import { supabase } from '@/lib/supabase'
 import Balances from '@/components/Balances'
+import Budget from '@/components/Budget'
 import CurrencySelect from '@/components/CurrencySelect'
 import { TRIP_CURRENCIES, convertCents, fetchRate, isRate } from '@/lib/currency'
 import { centsToText, formatCents, parseCents, splitEqually, toCents, type Expense, type Settlement } from '@/lib/money'
@@ -32,6 +33,7 @@ export default function ExpensesTab({ tripId, currency, tripCreator, userId, peo
   return (
     <>
       <Balances tripId={tripId} currency={currency} userId={userId} expenses={expenses} settlements={settlements} nameOf={nameOf} onChange={onChange} />
+      <Budget tripId={tripId} currency={currency} userId={userId} expenses={expenses} />
       {editing === 'new'
         ? form()
         : <button style={{...btnStyle,margin:'4px 0 16px'}} onClick={() => setEditing('new')}>Add expense</button>}
