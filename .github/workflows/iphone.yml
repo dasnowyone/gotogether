@@ -13,7 +13,7 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: macos-15-intel # the newer Macs had no free capacity
     timeout-minutes: 90
     defaults:
       run:
@@ -26,8 +26,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - name: Show the tools
-        run: xcodebuild -version && pod --version && uname -m
+      - name: Pick the newest Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | sort -V | tail -1)"
+          xcodebuild -version && xcrun simctl list runtimes && pod --version && uname -m
 
       - name: Add the database address
         if: env.HAS_KEYS == 'true'
