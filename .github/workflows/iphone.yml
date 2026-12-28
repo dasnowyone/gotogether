@@ -1,0 +1,110 @@
+name: iPhone build
+
+on:
+  push:
+    branches: [claude/phone-app]
+    paths: ["mobile/build-notes.txt", ".github/workflows/iphone.yml"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iphone-build
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    env:
+      HAS_KEYS: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.SUPABASE_URL != '' && secrets.SUPABASE_ANON_KEY != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Show the tools
+        run: xcodebuild -version && pod --version && uname -m
+
+      - name: Add the database address
+        if: env.HAS_KEYS == 'true'
+        env:
+          URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          node <<'JS'
+          const url = process.env.URL.replace(/\s/g, '').replace(/\/+$/, ''), key = process.env.KEY.replace(/\s/g, '')
+          const stop = message => { console.log(`::error::${message}`); process.exit(1) }
+          if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url)) stop('SUPABASE_URL should look like https://something.supabase.co')
+          // The app is public, so only the public key may go in it.
+          let role = key.startsWith('sb_publishable_') ? 'anon' : ''
+          try { role ||= JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role } catch {}
+          if (role !== 'anon') stop('SUPABASE_ANON_KEY is not the public anon key. Never use the service_role key here.')
+          require('fs').writeFileSync('.env.local', `EXPO_PUBLIC_SUPABASE_URL=${url}\nEXPO_PUBLIC_SUPABASE_ANON_KEY=${key}\n`)
+          JS
+
+      - name: Make the iPhone project
+        env:
+          BUILD: ${{ github.run_number }}
+        run: |
+          npm ci
+          node -e "const fs=require('fs'),a=JSON.parse(fs.readFileSync('app.json'));a.expo.ios.buildNumber=process.env.BUILD;fs.writeFileSync('app.json',JSON.stringify(a,null,2))"
+          CI=1 npx expo prebuild --platform ios
+
+      - name: Open it on a simulated iPhone
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/GoTogether.xcworkspace -scheme GoTogether -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" build > "$RUNNER_TEMP/sim.log" 2>&1 \
+            || { grep -E "error:|FAILED" "$RUNNER_TEMP/sim.log" | head -40; tail -30 "$RUNNER_TEMP/sim.log"; exit 1; }
+          PHONE=$(xcrun simctl list devices available -j | node -e "const d=Object.values(JSON.parse(require('fs').readFileSync(0)).devices).flat().filter(x=>/^iPhone/.test(x.name));console.log(d.at(-1).udid)")
+          xcrun simctl bootstatus "$PHONE" -b
+          xcrun simctl install "$PHONE" "$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/GoTogether.app"
+          xcrun simctl launch "$PHONE" com.gotogethertrips.app
+          sleep 25
+          xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/iphone.png"
+          xcrun simctl spawn "$PHONE" launchctl list | grep com.gotogethertrips.app || { echo "::error::The app closed by itself"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iphone
+          path: ${{ runner.temp }}/iphone.png
+
+      - name: Sign it and send it to TestFlight
+        if: env.HAS_KEYS == 'true'
+        env:
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -o pipefail
+          # Pasted values can carry stray spaces or line breaks.
+          trim() { printf '%s' "$1" | tr -d '[:space:]'; }
+          TEAM_ID=$(trim "$TEAM_ID"); ASC_KEY_ID=$(trim "$ASC_KEY_ID"); ASC_ISSUER_ID=$(trim "$ASC_ISSUER_ID")
+          KEY="$RUNNER_TEMP/AuthKey.p8"; trap 'rm -f "$KEY"' EXIT
+          BODY=$(printf '%s' "$ASC_KEY_P8" | tr -d '\r' | sed -e 's/-----[A-Z ]*-----//g' | tr -d '[:space:]')
+          { echo "-----BEGIN PRIVATE KEY-----"; printf '%s' "$BODY" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } > "$KEY"
+          echo "Team ID: ${#TEAM_ID} characters (should be 10). Key ID: ${#ASC_KEY_ID} (should be 10). Issuer ID: ${#ASC_ISSUER_ID} (should be 36)."
+          openssl pkey -in "$KEY" -noout 2>/dev/null || { echo "::error::ASC_KEY_P8 is not a valid key. Paste the whole text of the AuthKey .p8 file, BEGIN and END lines included."; exit 1; }
+          # Built unsigned, then signed on export with Apple's cloud signing, as signing earlier would need a registered iPhone.
+          xcodebuild -workspace ios/GoTogether.xcworkspace -scheme GoTogether -configuration Release -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGNING_ALLOWED=NO archive > "$RUNNER_TEMP/archive.log" 2>&1 \
+            || { grep -E "error:|FAILED" "$RUNNER_TEMP/archive.log" | head -40; exit 1; }
+          URL=$(sed -n 's/^EXPO_PUBLIC_SUPABASE_URL=//p' .env.local)
+          grep -aqF "$URL" "$RUNNER_TEMP/App.xcarchive/Products/Applications/GoTogether.app/main.jsbundle" || { echo "::error::The database address did not reach the app"; exit 1; }
+          cat > "$RUNNER_TEMP/ExportOptions.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>app-store-connect</string>
+            <key>destination</key><string>upload</string>
+            <key>signingStyle</key><string>automatic</string>
+            <key>teamID</key><string>$TEAM_ID</string>
+            <key>uploadSymbols</key><true/>
+          </dict></plist>
+          PLIST
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/out" \
+            -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -30

@@ -7,8 +7,9 @@
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
-    "ios": { "supportsTablet": true, "config": { "usesNonExemptEncryption": false } },
+    "ios": { "bundleIdentifier": "com.gotogethertrips.app", "supportsTablet": true, "config": { "usesNonExemptEncryption": false } },
     "android": {
+      "package": "com.gotogethertrips.app",
       "adaptiveIcon": { "foregroundImage": "./assets/icon-front.png", "backgroundColor": "#1a9e7a" }
     },
     "web": { "output": "single" },

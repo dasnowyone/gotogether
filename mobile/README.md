@@ -9,4 +9,15 @@ One app for iPhone and Android, built with Expo (React Native). It uses the same
 
 To run it, copy `.env.example` to `.env.local`, fill it in, then run `npm install` and `npm start`.
 
-`eas.json` holds the settings for store builds, which Expo makes. The two Supabase values are saved on the Expo account, not in this repository.
+## iPhone builds
+
+`.github/workflows/iphone.yml` builds the app on a GitHub Mac whenever `build-notes.txt` changes, so change that file to make a new build.
+It first opens the app on a simulated iPhone and saves a picture. When the secrets below are set, it then signs the app and sends it to TestFlight.
+
+GitHub secrets (Settings > Secrets and variables > Actions):
+
+| Secret | What it is |
+| --- | --- |
+| `APPLE_TEAM_ID` | The 10-character Team ID from developer.apple.com > Membership details |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | The App Store Connect API key: its ID, the Issuer ID above the keys list, and the whole text of the `.p8` file |
+| `SUPABASE_URL`, `SUPABASE_ANON_KEY` | The project URL and its public anon key. Never the service_role key |
