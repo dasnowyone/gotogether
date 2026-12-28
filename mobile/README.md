@@ -8,3 +8,5 @@ One app for iPhone and Android, built with Expo (React Native). It uses the same
 - Files ending in `.web.tsx` or `.web.ts` are only for testing in a browser.
 
 To run it, copy `.env.example` to `.env.local`, fill it in, then run `npm install` and `npm start`.
+
+`eas.json` holds the settings for store builds, which Expo makes. The two Supabase values are saved on the Expo account, not in this repository.
