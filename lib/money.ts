@@ -4,7 +4,7 @@
 export type Share = { user_id: string; amount: number }
 export type Expense = {
   id: string; name: string; amount: number; paid_by: string | null; paid_by_name: string | null
-  created_by: string | null; expense_splits: Share[]
+  created_by: string | null; itinerary_item_id?: string | null; expense_splits: Share[]
 }
 export type Settlement = { id: string; from_user: string; to_user: string; amount: number; created_at: string }
 // How one person's balance adds up. A net above zero means they are owed money.

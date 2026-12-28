@@ -1,6 +1,8 @@
 'use client'
 import { useState } from 'react'
 import { supabase } from '@/lib/supabase'
+import type { ExpenseDraft } from '@/components/ExpensesTab'
+import { formatCents, toCents, type Expense } from '@/lib/money'
 import { btnStyle, cardStyle, errorStyle, inputStyle, labelStyle, linkBtnStyle, mutedStyle } from '@/lib/styles'
 
 // ── TYPES ──
@@ -11,15 +13,28 @@ export type Item = {
 }
 export const ITEM_FIELDS = 'id, section, title, sub, item_date, start_time, end_time, location, confirmation'
 
-type Props = { tripId: string; items: Item[]; onChange: () => Promise<void> }
+export type ItemPerson = { item_id: string; user_id: string }
+type Person = { id: string; name: string }
+type Props = {
+  tripId: string; items: Item[]; itemPeople: ItemPerson[]; people: Person[]; expenses: Expense[]
+  onChange: () => Promise<void>; onAddCost: (draft: ExpenseDraft) => void
+}
 
 // ── SCREEN ──
-export default function ItineraryTab({ tripId, items, onChange }: Props) {
+export default function ItineraryTab({ tripId, items, itemPeople, people, expenses, onChange, onAddCost }: Props) {
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
+
+  // Nobody chosen for an item means everyone is joining.
+  const joining = (item?: Item) => {
+    const chosen = people.filter(p => itemPeople.some(x => x.item_id === item?.id && x.user_id === p.id))
+    return chosen.length ? chosen : people
+  }
+  const costsOf = (item: Item) => expenses.filter(e => e.itinerary_item_id === item.id)
 
   const close = () => setEditing(null)
   const form = (item?: Item) => (
-    <ItemForm key={item?.id ?? 'new'} tripId={tripId} item={item} onCancel={close}
+    <ItemForm key={item?.id ?? 'new'} tripId={tripId} item={item} onCancel={async () => { await onChange(); close() }}
+      people={people} joining={joining(item).map(p => p.id)} hasCosts={!!item && costsOf(item).length > 0}
       onSaved={async () => { await onChange(); close() }} />
   )
 
@@ -34,7 +49,12 @@ export default function ItineraryTab({ tripId, items, onChange }: Props) {
           <h2 style={{fontSize:16,margin:'20px 0 10px'}}>{date ? formatDay(date) : 'Date not set'}</h2>
           {dayItems.map(item => editing !== 'new' && editing?.id === item.id
             ? form(item)
-            : <ItemCard key={item.id} item={item} onEdit={() => setEditing(item)} />)}
+            : (
+              <ItemCard key={item.id} item={item} onEdit={() => setEditing(item)}
+                joining={joining(item).length < people.length ? joining(item) : null}
+                cost={costsOf(item).reduce((sum, e) => sum + toCents(e.amount), 0)}
+                onAddCost={() => onAddCost({ itemId: item.id, name: item.title, people: joining(item).map(p => p.id) })} />
+            ))}
         </section>
       ))}
     </>
@@ -42,7 +62,9 @@ export default function ItineraryTab({ tripId, items, onChange }: Props) {
 }
 
 // ── COMPONENTS ──
-function ItemCard({ item, onEdit }: { item: Item; onEdit: () => void }) {
+function ItemCard({ item, joining, cost, onEdit, onAddCost }: {
+  item: Item; joining: Person[] | null; cost: number; onEdit: () => void; onAddCost: () => void
+}) {
   const time = item.start_time && [item.start_time, item.end_time].filter(Boolean).map(t => formatTime(t!)).join(' – ')
   return (
     <div style={{...cardStyle,display:'flex',justifyContent:'space-between',alignItems:'flex-start',gap:16}}>
@@ -52,14 +74,18 @@ function ItemCard({ item, onEdit }: { item: Item; onEdit: () => void }) {
         {item.location && <p style={mutedStyle}>{item.location}</p>}
         {item.sub && <p style={{...mutedStyle,whiteSpace:'pre-line'}}>{item.sub}</p>}
         {item.confirmation && <p style={mutedStyle}>Confirmation: {item.confirmation}</p>}
+        {joining && <p style={mutedStyle}>Joining: {joining.map(p => p.name).join(', ')}</p>}
+        {cost > 0 && <p style={mutedStyle}>Cost: {formatCents(cost)}</p>}
+        <button style={{...linkBtnStyle,display:'block',padding:'6px 0 0'}} aria-label={`Add cost for ${item.title}`} onClick={onAddCost}>Add cost</button>
       </div>
       <button style={{...linkBtnStyle,padding:'0 0 8px 8px'}} aria-label={`Edit ${item.title}`} onClick={onEdit}>Edit</button>
     </div>
   )
 }
 
-function ItemForm({ tripId, item, onCancel, onSaved }: {
-  tripId: string; item?: Item; onCancel: () => void; onSaved: () => Promise<void>
+function ItemForm({ tripId, item, people, joining, hasCosts, onCancel, onSaved }: {
+  tripId: string; item?: Item; people: Person[]; joining: string[]; hasCosts: boolean
+  onCancel: () => void; onSaved: () => Promise<void>
 }) {
   const [title, setTitle]               = useState(item?.title ?? '')
   const [date, setDate]                 = useState(item?.item_date ?? '')
@@ -68,6 +94,8 @@ function ItemForm({ tripId, item, onCancel, onSaved }: {
   const [location, setLocation]         = useState(item?.location ?? '')
   const [confirmation, setConfirmation] = useState(item?.confirmation ?? '')
   const [notes, setNotes]               = useState(item?.sub ?? '')
+  const [going, setGoing]               = useState(joining)
+  const [savedId, setSavedId]           = useState(item?.id) // so a retry never adds the item twice
   const [error, setError]               = useState('')
   const [saving, setSaving]             = useState(false)
 
@@ -75,6 +103,7 @@ function ItemForm({ tripId, item, onCancel, onSaved }: {
     e.preventDefault()
     if (!title.trim()) { setError('Add a title.'); return }
     if (end && !start) { setError('Add a start time, or clear the end time.'); return }
+    if (!going.length) { setError('Choose at least one person who\'s joining.'); return }
     setSaving(true); setError('')
     const fields = {
       title: title.trim(),
@@ -85,14 +114,27 @@ function ItemForm({ tripId, item, onCancel, onSaved }: {
       confirmation: confirmation.trim() || null,
       sub: notes.trim() || null,
     }
-    const { data, error } = item
-      ? await supabase.from('itinerary_items').update(fields).eq('id', item.id).select('id')
+    const { data, error } = savedId
+      ? await supabase.from('itinerary_items').update(fields).eq('id', savedId).select('id')
       : await supabase.from('itinerary_items').insert({ ...fields, trip_id: tripId, section: 'day' }).select('id')
     if (error || !data.length) {
       console.error('Save itinerary error:', error)
       setError(error ? 'This couldn\'t be saved. Please try again.' : 'Someone else deleted this item.')
       setSaving(false)
       return
+    }
+    const id: string = data[0].id
+    setSavedId(id)
+    if (going.length !== joining.length || going.some(p => !joining.includes(p))) {
+      const { error: peopleError } = await supabase.rpc('set_item_people', {
+        for_item: id, people: going.length === people.length ? [] : going,
+      })
+      if (peopleError) {
+        console.error('Save who is joining error:', peopleError)
+        setError('The item was saved, but who\'s joining wasn\'t. Please try again.')
+        setSaving(false)
+        return
+      }
     }
     await onSaved()
   }
@@ -135,6 +177,18 @@ function ItemForm({ tripId, item, onCancel, onSaved }: {
       <label style={labelStyle}>Notes
         <textarea style={{...inputStyle,resize:'vertical'}} rows={3} value={notes} maxLength={1000} onChange={e => setNotes(e.target.value)} />
       </label>
+      {people.length > 1 && (
+        <fieldset style={{border:'none',padding:0,margin:'0 0 14px'}}>
+          <legend style={{...labelStyle,padding:0,marginBottom:4}}>Who&apos;s joining</legend>
+          {people.map(p => (
+            <label key={p.id} style={{display:'flex',alignItems:'center',gap:10,fontSize:15,padding:'8px 0'}}>
+              <input type="checkbox" checked={going.includes(p.id)}
+                onChange={e => setGoing(ids => e.target.checked ? [...ids, p.id] : ids.filter(id => id !== p.id))} />{p.name}
+            </label>
+          ))}
+          {hasCosts && <p style={{...mutedStyle,fontSize:13}}>Costs you already added won&apos;t change. Edit them under Expenses.</p>}
+        </fieldset>
+      )}
       {error && <p role="alert" style={errorStyle}>{error}</p>}
       <div style={{display:'flex',gap:16}}>
         <button type="submit" style={btnStyle} disabled={saving}>{saving ? 'Saving...' : 'Save'}</button>

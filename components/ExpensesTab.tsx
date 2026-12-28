@@ -7,19 +7,23 @@ import { btnStyle, cardStyle, errorStyle, inputStyle, labelStyle, linkBtnStyle, 
 
 // ── TYPES ──
 type Person = { id: string; name: string }
+// Starts a new expense from an itinerary item, split among the people joining it.
+export type ExpenseDraft = { itemId: string; name: string; people: string[] }
 type Props = {
   tripId: string; tripCreator: string | null; userId: string; people: Person[]
-  expenses: Expense[]; settlements: Settlement[]; onChange: () => Promise<void>
+  expenses: Expense[]; settlements: Settlement[]; items: { id: string; title: string }[]; draft: ExpenseDraft | null; onChange: () => Promise<void>
 }
 
 // ── SCREEN ──
-export default function ExpensesTab({ tripId, tripCreator, userId, people, expenses, settlements, onChange }: Props) {
-  const [editing, setEditing] = useState<string | null>(null) // an expense id, or 'new'
+export default function ExpensesTab({ tripId, tripCreator, userId, people, expenses, settlements, items, draft, onChange }: Props) {
+  const [editing, setEditing] = useState<string | null>(draft ? 'new' : null) // an expense id, or 'new'
+  const [fromItem, setFromItem] = useState(draft)
 
   const nameOf = (id: string | null) => people.find(p => p.id === id)?.name ?? 'Someone'
-  const close = () => setEditing(null)
+  const itemTitle = (id?: string | null) => items.find(i => i.id === id)?.title
+  const close = () => { setEditing(null); setFromItem(null) }
   const form = (expense?: Expense) => (
-    <ExpenseForm key={expense?.id ?? 'new'} tripId={tripId} userId={userId} people={people} expense={expense}
+    <ExpenseForm key={expense?.id ?? 'new'} tripId={tripId} userId={userId} people={people} expense={expense} draft={expense ? null : fromItem}
       onCancel={close} onSaved={async () => { await onChange(); close() }} />
   )
 
@@ -35,6 +39,7 @@ export default function ExpensesTab({ tripId, tripCreator, userId, people, expen
           <div>
             <strong>{expense.name}</strong>
             <p style={mutedStyle}>Paid by {expense.paid_by === userId ? 'you' : expense.paid_by ? nameOf(expense.paid_by) : expense.paid_by_name || 'someone'}</p>
+            {itemTitle(expense.itinerary_item_id) && <p style={{...mutedStyle,fontSize:13}}>For: {itemTitle(expense.itinerary_item_id)}</p>}
             {expense.expense_splits.length
               ? expense.expense_splits.map(share => (
                   <p key={share.user_id} style={{...mutedStyle,fontSize:13}}>{share.user_id === userId ? 'Your share' : nameOf(share.user_id)}: {formatCents(toCents(share.amount))}</p>
@@ -54,22 +59,24 @@ export default function ExpensesTab({ tripId, tripCreator, userId, people, expen
 }
 
 // ── COMPONENTS ──
-function ExpenseForm({ tripId, userId, people, expense, onCancel, onSaved }: {
-  tripId: string; userId: string; people: Person[]; expense?: Expense; onCancel: () => void; onSaved: () => Promise<void>
+function ExpenseForm({ tripId, userId, people, expense, draft, onCancel, onSaved }: {
+  tripId: string; userId: string; people: Person[]; expense?: Expense; draft: ExpenseDraft | null; onCancel: () => void; onSaved: () => Promise<void>
 }) {
   const saved = new Map(expense?.expense_splits.map(s => [s.user_id, toCents(s.amount)]))
   const wasEqual = !saved.size || isEqualSplit(Array.from(saved.values()))
 
-  const [name, setName]         = useState(expense?.name ?? '')
+  const [name, setName]         = useState(expense?.name ?? draft?.name ?? '')
   const [amount, setAmount]     = useState(expense ? centsToText(toCents(expense.amount)) : '')
   const [payer, setPayer]       = useState(expense ? expense.paid_by ?? '' : userId)
   const [mode, setMode]         = useState<'equal' | 'exact'>(wasEqual ? 'equal' : 'exact')
-  const [included, setIncluded] = useState(() => people.filter(p => !saved.size || saved.has(p.id)).map(p => p.id))
+  const [included, setIncluded] = useState(() =>
+    people.filter(p => saved.size ? saved.has(p.id) : !draft || draft.people.includes(p.id)).map(p => p.id))
   const [exact, setExact]       = useState<Record<string, string>>(() =>
     wasEqual ? {} : Object.fromEntries(Array.from(saved, ([id, cents]) => [id, centsToText(cents)])))
   const [error, setError]       = useState('')
   const [saving, setSaving]     = useState(false)
 
+  const itemId = expense?.itinerary_item_id ?? draft?.itemId
   const total = parseCents(amount)
   const inOrder = people.filter(p => included.includes(p.id))
   const equalShares = total && inOrder.length ? splitEqually(total, inOrder.length) : []
@@ -97,6 +104,7 @@ function ExpenseForm({ tripId, userId, people, expense, onCancel, onSaved }: {
       total: centsToText(total),
       payer,
       shares: shares.filter(s => s.cents > 0).map(s => ({ user_id: s.user_id, amount: centsToText(s.cents) })),
+      ...(itemId && { for_item: itemId }),
     })
     if (error) {
       console.error('Save expense error:', error)
