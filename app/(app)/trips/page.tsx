@@ -3,8 +3,10 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { supabase } from '@/lib/supabase'
+import CurrencySelect from '@/components/CurrencySelect'
 import UpdatesLink from '@/components/UpdatesLink'
 import { useUser } from '@/lib/useUser'
+import { DEFAULT_CURRENCY, TRIP_CURRENCIES } from '@/lib/currency'
 import {
   pageStyle, columnStyle, cardStyle, inputStyle, labelStyle, btnStyle, linkBtnStyle, mutedStyle, errorStyle,
 } from '@/lib/styles'
@@ -77,6 +79,7 @@ function NewTripForm({ userId, onCancel }: { userId: string; onCancel: () => voi
   const [name, setName]               = useState('')
   const [destination, setDestination] = useState('')
   const [dates, setDates]             = useState('')
+  const [currency, setCurrency]       = useState(DEFAULT_CURRENCY)
   const [error, setError]             = useState('')
   const [saving, setSaving]           = useState(false)
 
@@ -92,6 +95,7 @@ function NewTripForm({ userId, onCancel }: { userId: string; onCancel: () => voi
         destination: destination.trim(),
         dates: dates.trim() || 'Dates TBD',
         created_by: userId,
+        ...(currency !== DEFAULT_CURRENCY && { currency }),
       })
       .select('id')
       .single()
@@ -115,6 +119,7 @@ function NewTripForm({ userId, onCancel }: { userId: string; onCancel: () => voi
       <label style={labelStyle}>Dates (optional)
         <input style={inputStyle} value={dates} maxLength={80} placeholder="June 12–18" onChange={e => setDates(e.target.value)} />
       </label>
+      <CurrencySelect label="Currency" value={currency} options={TRIP_CURRENCIES} onChange={setCurrency} />
       {error && <p role="alert" style={errorStyle}>{error}</p>}
       <div style={{display:'flex',gap:16}}>
         <button type="submit" style={btnStyle} disabled={saving}>{saving ? 'Creating...' : 'Create trip'}</button>

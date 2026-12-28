@@ -4,7 +4,8 @@
 export type Share = { user_id: string; amount: number }
 export type Expense = {
   id: string; name: string; amount: number; paid_by: string | null; paid_by_name: string | null
-  created_by: string | null; itinerary_item_id?: string | null; expense_splits: Share[]
+  created_by: string | null; itinerary_item_id?: string | null
+  original_amount?: number | null; original_currency?: string | null; exchange_rate?: number | null; expense_splits: Share[]
 }
 export type Settlement = { id: string; from_user: string; to_user: string; amount: number; created_at: string }
 // How one person's balance adds up. A net above zero means they are owed money.
@@ -15,13 +16,15 @@ export type Payback = { from: string; to: string; cents: number }
 export const toCents = (amount: number) => Math.round(amount * 100)
 export const centsToText = (cents: number) => (cents / 100).toFixed(2)
 
-export function formatCents(cents: number) {
-  return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(cents / 100)
+export function formatCents(cents: number, currency = 'USD') {
+  return new Intl.NumberFormat('en-US', { style: 'currency', currency }).format(cents / 100)
 }
 
 // Reads what someone typed, such as "1,240.50" or "$40". Returns null if it isn't an amount.
+// A comma must be followed by three digits, so "12,50" is refused instead of read as 1250.
 export function parseCents(text: string) {
-  const clean = text.replace(/[$,\s]/g, '')
+  if (/,(?!\d{3}(?!\d))/.test(text)) return null
+  const clean = text.replace(/[$€£¥₩₹₫฿₱₪,\s]/g, '')
   if (!/^\d{1,8}(\.\d{0,2})?$|^\.\d{1,2}$/.test(clean)) return null
   return toCents(Number(clean))
 }

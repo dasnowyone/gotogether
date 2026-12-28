@@ -6,12 +6,12 @@ import { centsToText, formatCents, getBalances, getPaybacks, toCents, type Balan
 import { btnStyle, cardStyle, errorStyle, linkBtnStyle, mutedStyle } from '@/lib/styles'
 
 type Props = {
-  tripId: string; userId: string; expenses: Expense[]; settlements: Settlement[]
+  tripId: string; currency: string; userId: string; expenses: Expense[]; settlements: Settlement[]
   nameOf: (id: string | null) => string; onChange: () => Promise<void>
 }
 
 // ── SCREEN ──
-export default function Balances({ tripId, userId, expenses, settlements, nameOf, onChange }: Props) {
+export default function Balances({ tripId, currency, userId, expenses, settlements, nameOf, onChange }: Props) {
   const [busy, setBusy]   = useState(false)
   const [error, setError] = useState('')
   if (!expenses.length && !settlements.length) return null
@@ -52,18 +52,18 @@ export default function Balances({ tripId, userId, expenses, settlements, nameOf
       {debts.map(debt => (
         <div key={debt.from + debt.to} style={{padding:'12px 0',borderBottom:'1px solid #e8f1ee'}}>
           <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}>
-            <span>{debtSentence(debt, userId, nameOf)} <strong>{formatCents(debt.cents)}</strong></span>
+            <span>{debtSentence(debt, userId, nameOf)} <strong>{formatCents(debt.cents, currency)}</strong></span>
             {[debt.from, debt.to].includes(userId) && (
               <button style={{...btnStyle,padding:'10px 14px',flexShrink:0}} disabled={busy} onClick={() => markPaid(debt)}>Mark as paid</button>
             )}
           </div>
-          {debt.from === userId && <PayButtons to={debt.to} cents={debt.cents} />}
+          {debt.from === userId && <PayButtons to={debt.to} cents={debt.cents} currency={currency} />}
         </div>
       ))}
       {balances.length > 0 && (
         <details style={{marginTop:12,fontSize:14,color:'#666'}}>
           <summary style={{cursor:'pointer',padding:'4px 0'}}>How this was worked out</summary>
-          {balances.map(b => <BalanceLines key={b.id} balance={b} name={b.id === userId ? 'You' : nameOf(b.id)} isYou={b.id === userId} />)}
+          {balances.map(b => <BalanceLines key={b.id} balance={b} currency={currency} name={b.id === userId ? 'You' : nameOf(b.id)} isYou={b.id === userId} />)}
           {debts.length > 0 && balances.length > 2 && (
             <p style={{...mutedStyle,fontSize:13,marginTop:10}}>To keep payments few, you may pay someone who didn&apos;t cover your expense. Everyone still ends up even.</p>
           )}
@@ -74,7 +74,7 @@ export default function Balances({ tripId, userId, expenses, settlements, nameOf
           <h3 style={{fontSize:14,margin:'16px 0 4px'}}>Paid back</h3>
           {settlements.map(paid => (
             <div key={paid.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,fontSize:14,color:'#666'}}>
-              <span>{paid.from_user === userId ? 'You' : nameOf(paid.from_user)} paid {paid.to_user === userId ? 'you' : nameOf(paid.to_user)} {formatCents(toCents(paid.amount))}</span>
+              <span>{paid.from_user === userId ? 'You' : nameOf(paid.from_user)} paid {paid.to_user === userId ? 'you' : nameOf(paid.to_user)} {formatCents(toCents(paid.amount), currency)}</span>
               {[paid.from_user, paid.to_user].includes(userId) && (
                 <button style={linkBtnStyle} disabled={busy} onClick={() => undo(paid.id)}>Undo</button>
               )}
@@ -88,16 +88,16 @@ export default function Balances({ tripId, userId, expenses, settlements, nameOf
 }
 
 // ── COMPONENTS ──
-function BalanceLines({ balance, name, isYou }: { balance: Balance; name: string; isYou: boolean }) {
+function BalanceLines({ balance, currency, name, isYou }: { balance: Balance; currency: string; name: string; isYou: boolean }) {
   const { paid, share, sent, received, net } = balance
   const result = net > 0 ? `${isYou ? 'are' : 'is'} owed` : net < 0 ? `${isYou ? 'owe' : 'owes'}` : `${isYou ? 'are' : 'is'} even`
   const lines = [['Paid for expenses', paid], ['Share of expenses', -share], ['Paid back', sent], ['Got back', -received]] as const
   return (
     <div style={{padding:'8px 0'}}>
-      <strong style={{color:'#444'}}>{name} {result}{net !== 0 && ` ${formatCents(Math.abs(net))}`}</strong>
+      <strong style={{color:'#444'}}>{name} {result}{net !== 0 && ` ${formatCents(Math.abs(net), currency)}`}</strong>
       {lines.filter(([, cents]) => cents !== 0).map(([label, cents]) => (
         <div key={label} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'2px 0'}}>
-          <span>{label}</span><span>{formatCents(cents)}</span>
+          <span>{label}</span><span>{formatCents(cents, currency)}</span>
         </div>
       ))}
     </div>

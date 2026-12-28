@@ -16,12 +16,12 @@ export const ITEM_FIELDS = 'id, section, title, sub, item_date, start_time, end_
 export type ItemPerson = { item_id: string; user_id: string }
 type Person = { id: string; name: string }
 type Props = {
-  tripId: string; items: Item[]; itemPeople: ItemPerson[]; people: Person[]; expenses: Expense[]
+  tripId: string; currency: string; items: Item[]; itemPeople: ItemPerson[]; people: Person[]; expenses: Expense[]
   onChange: () => Promise<void>; onAddCost: (draft: ExpenseDraft) => void
 }
 
 // ── SCREEN ──
-export default function ItineraryTab({ tripId, items, itemPeople, people, expenses, onChange, onAddCost }: Props) {
+export default function ItineraryTab({ tripId, currency, items, itemPeople, people, expenses, onChange, onAddCost }: Props) {
   const [editing, setEditing] = useState<Item | 'new' | null>(null)
 
   // Nobody chosen for an item means everyone is joining.
@@ -50,7 +50,7 @@ export default function ItineraryTab({ tripId, items, itemPeople, people, expens
           {dayItems.map(item => editing !== 'new' && editing?.id === item.id
             ? form(item)
             : (
-              <ItemCard key={item.id} item={item} onEdit={() => setEditing(item)}
+              <ItemCard key={item.id} item={item} currency={currency} onEdit={() => setEditing(item)}
                 joining={joining(item).length < people.length ? joining(item) : null}
                 cost={costsOf(item).reduce((sum, e) => sum + toCents(e.amount), 0)}
                 onAddCost={() => onAddCost({ itemId: item.id, name: item.title, people: joining(item).map(p => p.id) })} />
@@ -62,8 +62,8 @@ export default function ItineraryTab({ tripId, items, itemPeople, people, expens
 }
 
 // ── COMPONENTS ──
-function ItemCard({ item, joining, cost, onEdit, onAddCost }: {
-  item: Item; joining: Person[] | null; cost: number; onEdit: () => void; onAddCost: () => void
+function ItemCard({ item, currency, joining, cost, onEdit, onAddCost }: {
+  item: Item; currency: string; joining: Person[] | null; cost: number; onEdit: () => void; onAddCost: () => void
 }) {
   const time = item.start_time && [item.start_time, item.end_time].filter(Boolean).map(t => formatTime(t!)).join(' – ')
   return (
@@ -75,7 +75,7 @@ function ItemCard({ item, joining, cost, onEdit, onAddCost }: {
         {item.sub && <p style={{...mutedStyle,whiteSpace:'pre-line'}}>{item.sub}</p>}
         {item.confirmation && <p style={mutedStyle}>Confirmation: {item.confirmation}</p>}
         {joining && <p style={mutedStyle}>Joining: {joining.map(p => p.name).join(', ')}</p>}
-        {cost > 0 && <p style={mutedStyle}>Cost: {formatCents(cost)}</p>}
+        {cost > 0 && <p style={mutedStyle}>Cost: {formatCents(cost, currency)}</p>}
         <button style={{...linkBtnStyle,display:'block',padding:'6px 0 0'}} aria-label={`Add cost for ${item.title}`} onClick={onAddCost}>Add cost</button>
       </div>
       <button style={{...linkBtnStyle,padding:'0 0 8px 8px'}} aria-label={`Edit ${item.title}`} onClick={onEdit}>Edit</button>

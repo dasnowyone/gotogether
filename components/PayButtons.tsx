@@ -6,7 +6,7 @@ import { mutedStyle } from '@/lib/styles'
 
 // ── COMPONENTS ──
 // Buttons for the services the other person has added. Shows nothing if they haven't added any.
-export default function PayButtons({ to, cents }: { to: string; cents: number }) {
+export default function PayButtons({ to, cents, currency }: { to: string; cents: number; currency: string }) {
   const [names, setNames] = useState<PayNames | null>(null)
 
   useEffect(() => {
@@ -16,14 +16,14 @@ export default function PayButtons({ to, cents }: { to: string; cents: number })
     return () => { active = false }
   }, [to])
 
-  const services = PAY_SERVICES.filter(s => names?.[s.key])
+  const services = PAY_SERVICES.filter(s => names?.[s.key] && s.currencies.includes(currency))
   if (!names || !services.length) return null
 
   return (
     <div style={{marginTop:10}}>
       <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
         {services.map(s => (
-          <a key={s.key} href={s.link(names[s.key]!, cents)} target="_blank" rel="noreferrer"
+          <a key={s.key} href={s.link(names[s.key]!, cents, currency)} target="_blank" rel="noreferrer"
             style={{border:'1px solid #1a9e7a',borderRadius:10,padding:'9px 14px',color:'#14785c',fontSize:14,fontWeight:600,textDecoration:'none'}}>
             Pay with {s.label}
           </a>

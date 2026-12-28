@@ -7,11 +7,12 @@ import ExpensesTab, { type ExpenseDraft } from '@/components/ExpensesTab'
 import ItineraryTab, { ITEM_FIELDS, type Item, type ItemPerson } from '@/components/ItineraryTab'
 import UpdatesLink from '@/components/UpdatesLink'
 import { useUser } from '@/lib/useUser'
+import { DEFAULT_CURRENCY } from '@/lib/currency'
 import type { Expense, Settlement } from '@/lib/money'
 import { pageStyle, columnStyle, cardStyle, linkBtnStyle, mutedStyle, errorStyle } from '@/lib/styles'
 
 // ── TYPES ──
-type Trip = { id: string; name: string; destination: string; dates: string | null; created_by: string | null }
+type Trip = { id: string; name: string; destination: string; dates: string | null; created_by: string | null; currency?: string }
 type Member = { id: string; user_id: string; color: string | null; profiles: { name: string | null } | null }
 type TripData = { trip: Trip; items: Item[]; itemPeople: ItemPerson[]; expenses: Expense[]; settlements: Settlement[]; members: Member[] }
 
@@ -29,7 +30,7 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
   // ── DATA ──
   const load = useCallback(async () => {
     const [trip, items, itemPeople, expenses, settlements, members] = await Promise.all([
-      supabase.from('trips').select('id, name, destination, dates, created_by').eq('id', params.id).maybeSingle(),
+      supabase.from('trips').select('*').eq('id', params.id).maybeSingle(),
       supabase.from('itinerary_items').select(ITEM_FIELDS).eq('trip_id', params.id)
         .order('item_date', { nullsFirst: false }).order('start_time', { nullsFirst: true }).order('sort_order').order('created_at').returns<Item[]>(),
       supabase.from('itinerary_people').select('item_id, user_id').eq('trip_id', params.id),
@@ -90,11 +91,11 @@ export default function TripDetailPage({ params }: { params: { id: string } }) {
               ))}
             </nav>
             {tab === 'Itinerary' && (
-              <ItineraryTab tripId={data.trip.id} items={data.items} itemPeople={data.itemPeople} people={data.members.map(toPerson)}
+              <ItineraryTab tripId={data.trip.id} currency={data.trip.currency ?? DEFAULT_CURRENCY} items={data.items} itemPeople={data.itemPeople} people={data.members.map(toPerson)}
                 expenses={data.expenses} onChange={load} onAddCost={draft => { setCostFor(draft); setTab('Expenses') }} />
             )}
             {tab === 'Expenses' && (
-              <ExpensesTab tripId={data.trip.id} tripCreator={data.trip.created_by} userId={user.id} people={data.members.map(toPerson)}
+              <ExpensesTab tripId={data.trip.id} currency={data.trip.currency ?? DEFAULT_CURRENCY} tripCreator={data.trip.created_by} userId={user.id} people={data.members.map(toPerson)}
                 expenses={data.expenses} settlements={data.settlements} items={data.items} draft={costFor} onChange={load} />
             )}
             {tab === 'Members' && <MembersTab members={data.members} userId={user.id} tripId={data.trip.id} tripCreator={data.trip.created_by} />}
