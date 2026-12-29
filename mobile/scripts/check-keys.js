@@ -5,8 +5,8 @@ const problems = []
 const problem = text => { problems.push(text); console.log(`::error::${text}`) }
 
 const APP = require('../app.json').expo.ios.bundleIdentifier
-// The BEGIN and END lines, even if a dash was missed when copying.
-const MARKS = /-*(BEGIN|END)PRIVATEKEY-*/g
+// Keeps only the key itself: iPhones can turn the dashes around BEGIN and END into long ones.
+const keyText = () => clean('ASC_KEY_P8').replace(/(BEGIN|END)PRIVATEKEY/g, '').replace(/[^A-Za-z0-9+/=]/g, '')
 const NAMES = ['APPLE_TEAM_ID', 'ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_KEY_P8', 'SUPABASE_URL', 'SUPABASE_ANON_KEY']
 
 // ── APPLE ──
@@ -23,12 +23,10 @@ async function checkApple() {
   if (!/^[0-9a-f-]{36}$/i.test(clean('ASC_ISSUER_ID'))) problem('ASC_ISSUER_ID should be 36 characters, like 12345678-1234-1234-1234-123456789012.')
   let key
   try {
-    const body = clean('ASC_KEY_P8').replace(MARKS, '')
+    const body = keyText()
     key = crypto.createPrivateKey({ key: Buffer.from(body, 'base64'), format: 'der', type: 'pkcs8' })
   } catch {
-    const text = process.env.ASC_KEY_P8, size = clean('ASC_KEY_P8').replace(MARKS, '').length
-    const rest = clean('ASC_KEY_P8').replace(MARKS, '')
-    console.log(`About the key text: starts like a key: ${rest.startsWith('MI')}; has the start of a key further in: ${rest.indexOf('MIG') > 0}; dashes: ${rest.split('-').length - 1}; other odd characters: ${(rest.match(/[^A-Za-z0-9+/=-]/g) ?? []).length}; has an END line: ${/END/.test(text)}`)
+    const text = process.env.ASC_KEY_P8, size = keyText().length
     const guess = size === 10 ? 'It looks like a Key ID' : size === 36 ? 'It looks like an Issuer ID' : /AuthKey/i.test(text) ? 'It looks like a file name'
       : !/BEGIN/.test(text) ? 'The BEGIN line is missing' : !/END/.test(text) ? 'The END line is missing' : 'The text between the BEGIN and END lines is damaged or cut short'
     problem(`ASC_KEY_P8 is not a key. ${guess} (${size} characters of key, should be about 200). Paste the whole text of the AuthKey .p8 file.`)

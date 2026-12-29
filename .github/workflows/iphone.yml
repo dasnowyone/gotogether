@@ -91,7 +91,7 @@ jobs:
           trim() { printf '%s' "$1" | tr -d '[:space:]'; }
           TEAM_ID=$(trim "$TEAM_ID"); ASC_KEY_ID=$(trim "$ASC_KEY_ID"); ASC_ISSUER_ID=$(trim "$ASC_ISSUER_ID")
           KEY="$RUNNER_TEMP/AuthKey.p8"; trap 'rm -f "$KEY"' EXIT
-          BODY=$(printf '%s' "$ASC_KEY_P8" | tr -d '[:space:]' | sed -E 's/-*(BEGIN|END)PRIVATEKEY-*//g')
+          BODY=$(printf '%s' "$ASC_KEY_P8" | tr -d '[:space:]' | sed -E 's/(BEGIN|END)PRIVATEKEY//g' | LC_ALL=C tr -cd 'A-Za-z0-9+/=')
           { echo "-----BEGIN PRIVATE KEY-----"; printf '%s' "$BODY" | fold -w 64; echo; echo "-----END PRIVATE KEY-----"; } > "$KEY"
           echo "Team ID: ${#TEAM_ID} characters (should be 10). Key ID: ${#ASC_KEY_ID} (should be 10). Issuer ID: ${#ASC_ISSUER_ID} (should be 36)."
           openssl pkey -in "$KEY" -noout 2>/dev/null || { echo "::error::ASC_KEY_P8 is not a valid key. Paste the whole text of the AuthKey .p8 file, BEGIN and END lines included."; exit 1; }
