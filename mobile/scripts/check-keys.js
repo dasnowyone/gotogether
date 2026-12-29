@@ -25,6 +25,8 @@ async function checkApple() {
     key = crypto.createPrivateKey({ key: Buffer.from(body, 'base64'), format: 'der', type: 'pkcs8' })
   } catch {
     const text = process.env.ASC_KEY_P8, size = clean('ASC_KEY_P8').replace(/-----[A-Z]*-----/g, '').length
+    const rest = clean('ASC_KEY_P8').replace(/-----[A-Z]*-----/g, '')
+    console.log(`About the key text: starts like a key: ${rest.startsWith('MI')}; has the start of a key further in: ${rest.indexOf('MIG') > 0}; dashes: ${rest.split('-').length - 1}; other odd characters: ${(rest.match(/[^A-Za-z0-9+/=-]/g) ?? []).length}; has an END line: ${/END/.test(text)}`)
     const guess = size === 10 ? 'It looks like a Key ID' : size === 36 ? 'It looks like an Issuer ID' : /AuthKey/i.test(text) ? 'It looks like a file name'
       : !/BEGIN/.test(text) ? 'The BEGIN line is missing' : !/END/.test(text) ? 'The END line is missing' : 'The text between the BEGIN and END lines is damaged or cut short'
     problem(`ASC_KEY_P8 is not a key. ${guess} (${size} characters of key, should be about 200). Paste the whole text of the AuthKey .p8 file.`)
