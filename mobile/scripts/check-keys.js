@@ -27,6 +27,7 @@ async function checkApple() {
     key = crypto.createPrivateKey({ key: Buffer.from(body, 'base64'), format: 'der', type: 'pkcs8' })
   } catch {
     const text = process.env.ASC_KEY_P8, size = keyText().length
+    describeKey(Buffer.from(keyText(), 'base64'))
     const guess = size === 10 ? 'It looks like a Key ID' : size === 36 ? 'It looks like an Issuer ID' : /AuthKey/i.test(text) ? 'It looks like a file name'
       : !/BEGIN/.test(text) ? 'The BEGIN line is missing' : !/END/.test(text) ? 'The END line is missing' : 'The text between the BEGIN and END lines is damaged or cut short'
     problem(`ASC_KEY_P8 is not a key. ${guess} (${size} characters of key, should be about 200). Paste the whole text of the AuthKey .p8 file.`)
@@ -48,6 +49,21 @@ async function checkApple() {
   const admin = await ask('users?limit=1')
   if (admin.status === 403) console.log('::warning::The key does not have Admin access, which Apple may need for signing.')
   if (!problems.length) console.log('Apple accepts the key and the app record is there.')
+}
+
+// Compares an unreadable key with the parts every Apple key has in common, to show where the copy went wrong.
+function describeKey(der) {
+  const start = Buffer.from('308193020100301306072a8648ce3d020106082a8648ce3d030107047930770201010420', 'hex')
+  const middle = Buffer.from('a00a06082a8648ce3d030107a144034200', 'hex')
+  const wrong = (part, at) => [...part].flatMap((byte, i) => der[at + i] === byte ? [] : [at + i])
+  let half = 'unknown'
+  try {
+    const ecdh = crypto.createECDH('prime256v1')
+    ecdh.setPrivateKey(der.subarray(36, 68))
+    half = `${wrong(ecdh.getPublicKey(), 85).length} of 65 bytes differ`
+  } catch {}
+  const list = found => found.length > 5 ? `${found.length} places` : found.join(', ') || 'none'
+  console.log(`Key check: ${der.length} bytes (150 expected). Wrong in the fixed start: ${list(wrong(start, 0))}. Wrong in the fixed middle: ${list(wrong(middle, 68))}. Two halves compared: ${half}.`)
 }
 
 // ── SUPABASE ──
