@@ -12,7 +12,7 @@ To run it, copy `.env.example` to `.env.local`, fill it in, then run `npm instal
 ## iPhone builds
 
 `.github/workflows/iphone.yml` builds the app on a GitHub Mac whenever `build-notes.txt` changes, so change that file to make a new build.
-It first opens the app on a simulated iPhone and saves a picture. When the secrets below are set, it then signs the app and sends it to TestFlight.
+It checks the secrets below, opens the app on a simulated iPhone and saves a picture, then signs the app and sends it to TestFlight.
 
 GitHub secrets (Settings > Secrets and variables > Actions):
 

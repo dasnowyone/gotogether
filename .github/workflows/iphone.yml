@@ -12,15 +12,29 @@ concurrency:
   group: iphone-build
 
 jobs:
+  keys:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the keys
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: node mobile/scripts/check-keys.js
+
   build:
+    needs: keys
     runs-on: macos-26-intel # needs Xcode 26.4 or newer; the ARM Macs had no free capacity
-    timeout-minutes: 90
+    timeout-minutes: 180
     defaults:
       run:
         shell: bash
         working-directory: mobile
-    env:
-      HAS_KEYS: ${{ secrets.ASC_KEY_P8 != '' && secrets.ASC_KEY_ID != '' && secrets.ASC_ISSUER_ID != '' && secrets.APPLE_TEAM_ID != '' && secrets.SUPABASE_URL != '' && secrets.SUPABASE_ANON_KEY != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -32,21 +46,12 @@ jobs:
           xcodebuild -version && xcrun simctl list runtimes && pod --version && uname -m
 
       - name: Add the database address
-        if: env.HAS_KEYS == 'true'
         env:
           URL: ${{ secrets.SUPABASE_URL }}
           KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          node <<'JS'
-          const url = process.env.URL.replace(/\s/g, '').replace(/\/+$/, ''), key = process.env.KEY.replace(/\s/g, '')
-          const stop = message => { console.log(`::error::${message}`); process.exit(1) }
-          if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url)) stop('SUPABASE_URL should look like https://something.supabase.co')
-          // The app is public, so only the public key may go in it.
-          let role = key.startsWith('sb_publishable_') ? 'anon' : ''
-          try { role ||= JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role } catch {}
-          if (role !== 'anon') stop('SUPABASE_ANON_KEY is not the public anon key. Never use the service_role key here.')
-          require('fs').writeFileSync('.env.local', `EXPO_PUBLIC_SUPABASE_URL=${url}\nEXPO_PUBLIC_SUPABASE_ANON_KEY=${key}\n`)
-          JS
+          URL=$(printf '%s' "$URL" | tr -d '[:space:]' | sed 's#/*$##'); KEY=$(printf '%s' "$KEY" | tr -d '[:space:]')
+          printf 'EXPO_PUBLIC_SUPABASE_URL=%s\nEXPO_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$URL" "$KEY" > .env.local
 
       - name: Make the iPhone project
         env:
@@ -75,7 +80,6 @@ jobs:
           path: ${{ runner.temp }}/iphone.png
 
       - name: Sign it and send it to TestFlight
-        if: env.HAS_KEYS == 'true'
         env:
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
