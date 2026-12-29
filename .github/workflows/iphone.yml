@@ -50,7 +50,7 @@ jobs:
           URL: ${{ secrets.SUPABASE_URL }}
           KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
-          URL=$(printf '%s' "$URL" | tr -d '[:space:]' | sed 's#/*$##'); KEY=$(printf '%s' "$KEY" | tr -d '[:space:]')
+          URL=$(printf '%s' "$URL" | tr -d '[:space:]' | cut -d/ -f1-3); KEY=$(printf '%s' "$KEY" | tr -d '[:space:]')
           printf 'EXPO_PUBLIC_SUPABASE_URL=%s\nEXPO_PUBLIC_SUPABASE_ANON_KEY=%s\n' "$URL" "$KEY" > .env.local
 
       - name: Make the iPhone project

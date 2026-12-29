@@ -23,7 +23,12 @@ async function checkApple() {
   try {
     const body = process.env.ASC_KEY_P8.replace(/-----[A-Z ]*-----/g, '').replace(/\s/g, '')
     key = crypto.createPrivateKey({ key: Buffer.from(body, 'base64'), format: 'der', type: 'pkcs8' })
-  } catch { problem('ASC_KEY_P8 is not a key. Paste the whole text of the AuthKey .p8 file, BEGIN and END lines included.') }
+  } catch {
+    const text = process.env.ASC_KEY_P8, size = clean('ASC_KEY_P8').replace(/-----[A-Z]*-----/g, '').length
+    const guess = size === 10 ? 'It looks like a Key ID' : size === 36 ? 'It looks like an Issuer ID' : /AuthKey/i.test(text) ? 'It looks like a file name'
+      : !/BEGIN/.test(text) ? 'The BEGIN line is missing' : !/END/.test(text) ? 'The END line is missing' : 'The text between the BEGIN and END lines is damaged or cut short'
+    problem(`ASC_KEY_P8 is not a key. ${guess} (${size} characters of key, should be about 200). Paste the whole text of the AuthKey .p8 file.`)
+  }
   if (key && key.asymmetricKeyType !== 'ec') problem('ASC_KEY_P8 is a different kind of key. It should be an App Store Connect API key.')
   if (problems.length) return
 
@@ -45,8 +50,14 @@ async function checkApple() {
 
 // ── SUPABASE ──
 async function checkSupabase() {
-  const url = clean('SUPABASE_URL').replace(/\/+$/, ''), key = clean('SUPABASE_ANON_KEY')
-  if (!/^https:\/\/[a-z0-9]+\.supabase\.co$/.test(url)) return problem('SUPABASE_URL should look like https://something.supabase.co')
+  const pasted = clean('SUPABASE_URL'), key = clean('SUPABASE_ANON_KEY')
+  const url = pasted.match(/^https:\/\/[a-z0-9]+\.supabase\.co(?=\/|$)/)?.[0]
+  if (!url) {
+    const guess = /supabase\.com/.test(pasted) ? 'It looks like the address of the Supabase website page' : /^(eyJ|sb_)/.test(pasted) ? 'It looks like a key'
+      : /^postgres/.test(pasted) ? 'It looks like a database connection string' : /^[a-z]{20}$/.test(pasted) ? 'It looks like the project ID alone'
+      : /\.supabase\.co/.test(pasted) ? 'The https:// at the start is missing or something is in front of it' : 'It is something else'
+    return problem(`SUPABASE_URL should look like https://something.supabase.co. ${guess}.`)
+  }
   // The app is public, so only the public key may go in it.
   let role = key.startsWith('sb_publishable_') ? 'anon' : ''
   try { role ||= JSON.parse(Buffer.from(key.split('.')[1], 'base64url')).role } catch {}
