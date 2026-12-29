@@ -1,1 +1,1 @@
-First TestFlight build: sign in, trips, itinerary, expenses, checklist, invites and deleting accounts.
+First TestFlight build: sign in, trips, itinerary, expenses, checklist, invites and deleting an account.
