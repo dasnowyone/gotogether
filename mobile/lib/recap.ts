@@ -19,7 +19,7 @@ export function recapText(trip: Trip, items: Item[], expenses: Expense[], names:
 
   // Plans so far, each title once. Travel days aren't highlights.
   const plans = Array.from(new Set(items
-    .filter(i => i.section === 'day' && (!i.item_date || i.item_date <= today)).map(i => i.title.trim())))
+    .filter(i => i.section === 'day' && !i.kind && (!i.item_date || i.item_date <= today)).map(i => i.title.trim())))
   const total = expenses.reduce((sum, e) => sum + toCents(e.amount), 0)
   const biggest = expenses.reduce<Expense | null>((top, e) => top && toCents(top.amount) >= toCents(e.amount) ? top : e, null)
   const money = (cents: number) => formatCents(cents, trip.currency)

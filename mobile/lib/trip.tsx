@@ -29,7 +29,7 @@ export function TripProvider({ id, children }: { id: string; children: (status: 
   const reload = useCallback(async () => {
     const [trip, items, itemPeople, checklist, ideas, expenses, settlements, members] = await Promise.all([
       supabase.from('trips').select('*').eq('id', id).maybeSingle(),
-      supabase.from('itinerary_items').select('id, section, title, sub, item_date, start_time, end_time, location, confirmation').eq('trip_id', id)
+      supabase.from('itinerary_items').select('id, section, title, sub, item_date, start_time, end_time, location, confirmation, kind, provider, flight_number, end_date, end_location').eq('trip_id', id)
         .order('item_date', { nullsFirst: false }).order('start_time', { nullsFirst: true }).order('sort_order').order('created_at').returns<Item[]>(),
       supabase.from('itinerary_people').select('item_id, user_id').eq('trip_id', id),
       supabase.from('checklist_items').select('id, title, assigned_to, done').eq('trip_id', id).order('created_at'),

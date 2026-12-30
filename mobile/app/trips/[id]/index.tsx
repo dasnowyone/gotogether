@@ -3,10 +3,11 @@ import { Linking, Share, Text, View } from 'react-native'
 import DateField from '@/components/DateField'
 import ReminderSettings from '@/components/ReminderSettings'
 import { Button, Card, ErrorText, Field, FormEnd, Heading, LinkButton, Muted, Page, Sheet } from '@/components/ui'
-import { checkDates, formatRange, formatTimes, planFor, tripProgress } from '@/lib/dates'
+import { checkDates, formatRange, planFor, tripProgress } from '@/lib/dates'
 import { canRecap, recapText } from '@/lib/recap'
 import { boldStyle, color, rowStyle, textStyle } from '@/lib/styles'
 import { supabase } from '@/lib/supabase'
+import { dayByDay, entryKey, entryPlace, entryTimes, type Entry } from '@/lib/travel'
 import { useTrip } from '@/lib/trip'
 import type { Item } from '@/lib/types'
 import { useNow } from '@/lib/useActive'
@@ -24,7 +25,7 @@ export default function Today() {
     const chosen = itemPeople.filter(p => p.item_id === item.id)
     return !chosen.length || chosen.some(p => p.user_id === userId)
   }
-  const plan = planFor(items, mine, now)
+  const plan = planFor(dayByDay(items), mine, now)
 
   return (
     <Page onRefresh={reload}>
@@ -38,11 +39,11 @@ export default function Today() {
         </View>
       </Card>
 
-      {plan.now.map(item => <PlanCard key={item.id} label="Now" item={item} />)}
+      {plan.now.map(item => <PlanCard key={entryKey(item)} label="Now" item={item} />)}
       {plan.next && <PlanCard label={`Up next, ${plan.nextDay}`} item={plan.next} />}
       {plan.rest.length > 0 && <Heading>Also today</Heading>}
       {plan.rest.map(item => (
-        <PlanCard key={item.id} item={item} label={!mine(item) ? 'You\'re not joining' : plan.isOver(item) ? 'Earlier' : undefined} faded={!mine(item) || plan.isOver(item)} />
+        <PlanCard key={entryKey(item)} item={item} label={!mine(item) ? 'You\'re not joining' : plan.isOver(item) ? 'Earlier' : undefined} faded={!mine(item) || plan.isOver(item)} />
       ))}
       {!plan.now.length && !plan.next && !plan.rest.length && <Card><Muted>Nothing coming up. Add plans with a date under Itinerary.</Muted></Card>}
 
@@ -58,17 +59,18 @@ export default function Today() {
 }
 
 // ── COMPONENTS ──
-function PlanCard({ item, label, faded }: { item: Item; label?: string; faded?: boolean }) {
-  const times = formatTimes(item)
+function PlanCard({ item, label, faded }: { item: Entry; label?: string; faded?: boolean }) {
+  const times = entryTimes(item)
+  const place = entryPlace(item)
   return (
     <Card faded={faded}>
       {label && <Text style={{ color: faded ? color.muted : color.brandText, fontSize: 13, fontWeight: '600', marginBottom: 4 }}>{label}</Text>}
       <Text style={{ ...boldStyle, fontSize: 18 }}>{item.title}</Text>
       {!!times && <Muted>{times}</Muted>}
-      {!!item.location && (
+      {!!place && (
         <View style={rowStyle}>
-          <View style={{ flexShrink: 1 }}><Muted>{item.location}</Muted></View>
-          <LinkButton title="Map" label={`Map of ${item.location}`} onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.location!)}`)} />
+          <View style={{ flexShrink: 1 }}><Muted>{place}</Muted></View>
+          {item.kind !== 'flight' && <LinkButton title="Map" label={`Map of ${place}`} onPress={() => Linking.openURL(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`)} />}
         </View>
       )}
       {!!item.sub && <Muted>{item.sub}</Muted>}

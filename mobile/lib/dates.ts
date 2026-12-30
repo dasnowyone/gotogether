@@ -68,13 +68,14 @@ export function isTripTime({ start_date, end_date }: TripDates, now: Date) {
 
 // ── WHAT'S NEXT ──
 // `mine` says whether you're joining an item, so "next" is always something you're part of.
-export function planFor(items: Item[], mine: (item: Item) => boolean, date: Date) {
+export function planFor<T extends Item>(items: T[], mine: (item: Item) => boolean, date: Date) {
   const today = toDay(date)
   const yesterday = toDay(new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1))
   const time = `${two(date.getHours())}:${two(date.getMinutes())}:00`
 
-  const isNow = ({ item_date, start_time: start, end_time: end }: Item) => {
+  const isNow = ({ item_date, start_time: start, end_date, end_time: end }: Item) => {
     if (!start || !end) return false
+    if (end_date) return `${item_date} ${start}` <= `${today} ${time}` && `${today} ${time}` < `${end_date} ${end}`
     const overnight = end <= start // such as 9 PM to 1 AM
     if (item_date === yesterday) return overnight && time < end
     return item_date === today && start <= time && (overnight || time < end)
