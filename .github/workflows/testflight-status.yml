@@ -1,0 +1,23 @@
+name: TestFlight status
+
+# Only reads from Apple. It never builds or uploads.
+on:
+  push:
+    branches: [claude/phone-app]
+    paths: ["mobile/scripts/testflight-status.js", ".github/workflows/testflight-status.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  status:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ask Apple
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node mobile/scripts/testflight-status.js
