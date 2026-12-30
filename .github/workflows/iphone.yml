@@ -112,5 +112,13 @@ jobs:
             <key>uploadSymbols</key><true/>
           </dict></plist>
           PLIST
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/out" \
-            -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" | tail -30
+          # Uploads normally take seconds but can hang, so each try is stopped after 20 minutes.
+          for try in 1 2 3; do
+            LOG="$RUNNER_TEMP/export$try.log"
+            perl -e 'alarm shift; exec @ARGV' 1200 xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/App.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/out$try" \
+              -allowProvisioningUpdates -authenticationKeyPath "$KEY" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID" > "$LOG" 2>&1 && { tail -30 "$LOG"; exit 0; }
+            tail -30 "$LOG"
+            grep -q "Upload succeeded" "$LOG" && exit 0
+            echo "::warning::Upload try $try did not finish"
+          done
+          echo "::error::The upload did not finish after 3 tries"; exit 1
