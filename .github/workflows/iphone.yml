@@ -30,7 +30,7 @@ jobs:
   build:
     needs: keys
     runs-on: macos-26-intel # needs Xcode 26.4 or newer; the ARM Macs had no free capacity
-    timeout-minutes: 180
+    timeout-minutes: 270
     defaults:
       run:
         shell: bash
