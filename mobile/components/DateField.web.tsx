@@ -2,7 +2,7 @@ import { Text, View } from 'react-native'
 import { labelStyle } from '@/lib/styles'
 
 // Only for testing in a browser. Phones use DateField.tsx.
-export default function DateField({ label, mode, value, onChange }: { label: string; mode: 'date' | 'time'; value: string; onChange: (value: string) => void; from?: string }) {
+export default function DateField({ label, mode, value, onChange }: { label: string; mode: 'date' | 'time'; value: string; onChange: (value: string) => void; from?: string; onOpen?: (open: boolean) => void }) {
   return (
     <View style={{ marginBottom: 14 }}>
       <Text style={labelStyle}>{label}</Text>

@@ -21,3 +21,9 @@ GitHub secrets (Settings > Secrets and variables > Actions):
 | `APPLE_TEAM_ID` | The 10-character Team ID from developer.apple.com > Membership details |
 | `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | The App Store Connect API key: its ID, the Issuer ID above the keys list, and the whole text of the `.p8` file |
 | `SUPABASE_URL`, `SUPABASE_ANON_KEY` | The project URL and its public anon key. Never the service_role key |
+
+## Flight lookup
+
+`supabase/functions/flight-lookup/index.ts` is a Supabase Edge Function that finds a flight by its number and departure date with [AeroDataBox](https://aerodatabox.com), through RapidAPI.
+It needs one Supabase secret, `AERODATABOX_RAPIDAPI_KEY`. Until the function and its secret are in place, the flight form works by hand as usual.
+Lookups aren't stored, as AeroDataBox's terms limit that. Only what someone saves in their own trip is kept.
