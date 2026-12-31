@@ -17,6 +17,13 @@ export function daysBetween(from: string, to: string) {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86400000)
 }
 
+// True when the month or year changed but the day of the month didn't. The 31st becomes the last day of a shorter month.
+export function onlyMonthChanged(from: string, to: string) {
+  const [y, m, d] = to.split('-').map(Number)
+  const lastDay = new Date(y, m, 0).getDate()
+  return from.slice(0, 7) !== to.slice(0, 7) && d === Math.min(Number(from.slice(8)), lastDay)
+}
+
 export function formatDay(day: string) {
   return fromDay(day).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })
 }

@@ -46,8 +46,8 @@ export default function TravelForm({ kind, item, joining, hasCosts, onClose }: {
 
   return (
     <Sheet title={item ? words.edit : words.add} visible busy={saving} onClose={() => { onClose(); reload() }}>
-      <Field label={NAME[kind]} value={name} onChangeText={setName} maxLength={100} />
       {flight && <Field label="Flight number" value={flightNumber} onChangeText={setFlightNumber} maxLength={12} autoCapitalize="characters" autoCorrect={false} />}
+      <Field label={NAME[kind]} value={name} onChangeText={setName} maxLength={100} />
       <Field label={PLACE[kind]} value={place} onChangeText={setPlace} maxLength={200} />
       {flight && <Field label="To" value={endPlace} onChangeText={setEndPlace} maxLength={200} />}
       <DateField label={`${words.start} date`} mode="date" value={date} from={trip.start_date ?? undefined} onChange={setDate} />

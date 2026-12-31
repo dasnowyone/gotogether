@@ -2,7 +2,7 @@ import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/d
 import { useState } from 'react'
 import { Platform, Pressable, Text, View } from 'react-native'
 import { LinkButton } from '@/components/ui'
-import { formatDay, formatTime, toDay } from '@/lib/dates'
+import { formatDay, formatTime, onlyMonthChanged, toDay } from '@/lib/dates'
 import { color, inputStyle, labelStyle, textStyle } from '@/lib/styles'
 
 type Props = { label: string; mode: 'date' | 'time'; value: string; onChange: (value: string) => void; from?: string }
@@ -13,6 +13,12 @@ export default function DateField({ label, mode, value, onChange, from }: Props)
   const [open, setOpen] = useState(false)
   const current = toDate(mode, value || from || '')
   const pick = (date?: Date) => { if (date) onChange(mode === 'date' ? toDay(date) : date.toTimeString().slice(0, 5)) }
+
+  // Tapping a day closes the calendar. Turning to another month or year doesn't, so there's time to pick the day.
+  const pickFromCalendar = (date?: Date) => {
+    if (date && mode === 'date' && !onlyMonthChanged(value, toDay(date))) setOpen(false)
+    pick(date)
+  }
 
   const press = () => {
     if (Platform.OS === 'android') {
@@ -34,7 +40,12 @@ export default function DateField({ label, mode, value, onChange, from }: Props)
         <Text style={{ ...textStyle, color: value ? color.text : '#8a9793' }}>{shown || 'Not set'}</Text>
       </Pressable>
       {open && Platform.OS === 'ios' && (
-        <DateTimePicker value={current} mode={mode} display={mode === 'date' ? 'inline' : 'spinner'} accentColor={color.brand} themeVariant="light" onChange={(_event, date) => pick(date)} />
+        <>
+          <DateTimePicker value={current} mode={mode} display={mode === 'date' ? 'inline' : 'spinner'} accentColor={color.brand} themeVariant="light" onChange={(_event, date) => pickFromCalendar(date)} />
+          <View style={{ alignItems: 'flex-end' }}>
+            <LinkButton title="Done" label={`Done with ${label.toLowerCase()}`} onPress={() => setOpen(false)} />
+          </View>
+        </>
       )}
     </View>
   )
