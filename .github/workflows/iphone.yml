@@ -64,16 +64,27 @@ jobs:
       - name: Open it on a simulated iPhone
         run: |
           set -o pipefail
-          xcodebuild -workspace ios/GoTogether.xcworkspace -scheme GoTogether -configuration Release -sdk iphonesimulator \
+          # Any of these can hang, so each is stopped after a number of seconds.
+          limit() { perl -e 'alarm shift; exec @ARGV' "$@"; }
+          limit 4500 xcodebuild -workspace ios/GoTogether.xcworkspace -scheme GoTogether -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/sim" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=YES ARCHS="$(uname -m)" build > "$RUNNER_TEMP/sim.log" 2>&1 \
             || { grep -E "error:|FAILED" "$RUNNER_TEMP/sim.log" | head -40; tail -30 "$RUNNER_TEMP/sim.log"; exit 1; }
           PHONE=$(xcrun simctl list devices available -j | node -e "const d=Object.values(JSON.parse(require('fs').readFileSync(0)).devices).flat().filter(x=>/^iPhone/.test(x.name));console.log(d.at(-1).udid)")
-          xcrun simctl bootstatus "$PHONE" -b
-          xcrun simctl install "$PHONE" "$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/GoTogether.app"
-          xcrun simctl launch "$PHONE" com.gotogethertrips.app
-          sleep 25
-          xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/iphone.png"
-          xcrun simctl spawn "$PHONE" launchctl list | grep com.gotogethertrips.app || { echo "::error::The app closed by itself"; exit 1; }
+          open_app() {
+            limit 900 xcrun simctl bootstatus "$PHONE" -b &&
+            limit 300 xcrun simctl install "$PHONE" "$RUNNER_TEMP/sim/Build/Products/Release-iphonesimulator/GoTogether.app" &&
+            limit 300 xcrun simctl launch "$PHONE" com.gotogethertrips.app &&
+            sleep 25 &&
+            limit 120 xcrun simctl io "$PHONE" screenshot "$RUNNER_TEMP/iphone.png"
+          }
+          for try in 1 2 3; do
+            echo "Built. Opening it, try $try at $(date -u +%T)"
+            open_app && break
+            [ $try = 3 ] && { echo "::error::The simulated iPhone did not open the app after 3 tries"; exit 1; }
+            echo "::warning::Simulated iPhone try $try did not finish"
+            limit 120 xcrun simctl shutdown "$PHONE" || true
+          done
+          limit 120 xcrun simctl spawn "$PHONE" launchctl list | grep com.gotogethertrips.app || { echo "::error::The app closed by itself"; exit 1; }
       - uses: actions/upload-artifact@v4
         with:
           name: iphone
